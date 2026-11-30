@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel Diário TDAH — Descarga Mental & Foco</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            navy: {
+              950: '#081828',
+              900: '#0F2942',
+              800: '#163A5F',
+              700: '#1E4E7F',
+              100: '#E6EEF6',
+              50: '#F3F7FB',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Estilos auxiliares para micro-interações e impressão/foco */
+    body {
+      background-color: #F4F6F9;
+      color: #0F172A;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Animação de conclusão de tarefa (riscado suave + pulso dopamina) */
+    .task-done-text {
+      text-decoration: line-through;
+      text-decoration-thickness: 2px;
+      text-decoration-color: #10B981;
+      color: #64748B;
+      transition: all 0.25s ease;
+    }
+
+    @keyframes dopaminePop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+    .dopamine-pop {
+      animation: dopaminePop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Destaque de área ao arrastar (Drag & Drop) */
+    .drop-zone-active {
+      outline: 2px dashed #0F2942;
+      outline-offset: -4px;
+      background-color: #E6EEF6 !important;
+    }
+
+    /* Scrollbar discreta e limpa */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-navy-900 selection:text-white">
+
+  <!-- TOAST DE FEEDBACK VISUAL (Substitui alert/confirm) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- MODAL DE CONFIRMAÇÃO CUSTOMIZADO (Zero alert/confirm nativo) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-xl max-w-md w-full p-6">
+      <h3 id="confirm-title" class="text-lg font-extrabold text-navy-900">Confirmar ação</h3>
+      <p id="confirm-message" class="text-sm text-slate-600 mt-2 leading-relaxed"></p>
+      <div class="mt-6 flex flex-wrap justify-end gap-2">
+        <button id="confirm-cancel-btn" type="button" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm hover:bg-slate-50 transition">
+          Cancelar
+        </button>
+        <button id="confirm-secondary-btn" type="button" class="hidden px-4 py-2.5 rounded-xl bg-amber-600 text-white font-semibold text-sm hover:bg-amber-700 transition">
+          Apenas Concluídos
+        </button>
+        <button id="confirm-ok-btn" type="button" class="px-4 py-2.5 rounded-xl bg-navy-900 text-white font-semibold text-sm hover:bg-navy-800 transition">
+          Confirmar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL / OVERLAY MODO FOCO ÚNICO -->
+  <div id="focus-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-navy-950/90 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-2xl w-full p-6 sm:p-8 my-auto">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-4">
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex h-3 w-3 rounded-full bg-amber-500 animate-pulse"></span>
+          <span class="text-xs font-extrabold uppercase tracking-wider text-navy-900">Modo Foco Único • Sem Dispersão</span>
+        </div>
+        <button id="close-focus-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200 transition">
+          Sair do Foco (ESC)
+        </button>
+      </div>
+
+      <!-- Tarefa Ativa #1 -->
+      <div class="mt-6 bg-navy-50 border-l-4 border-navy-900 rounded-r-xl p-5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-navy-700">Tarefa Ativa Agora</span>
+          <select id="focus-task-selector" class="text-xs font-semibold bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-slate-700 focus:outline-none focus:border-navy-900">
+            <!-- Preenchido via JS com Top 3 / Tarefas abertas -->
+          </select>
+        </div>
+        <h2 id="focus-active-title" class="text-xl sm:text-2xl font-extrabold text-navy-900 mt-2 leading-snug">
+          Nenhuma tarefa no Top 3 ainda
+        </h2>
+      </div>
+
+      <!-- Cronômetro de Execução 25 min -->
+      <div class="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500 block">Bloco de Execução</span>
+          <div id="timer-display" class="font-mono text-4xl sm:text-5xl font-bold text-navy-900 tracking-tight mt-0.5">
+            25:00
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="timer-start-btn" type="button" class="px-5 py-3 rounded-xl bg-navy-900 text-white font-bold text-sm hover:bg-navy-800 shadow-xs transition">
+            Iniciar 25m
+          </button>
+          <button id="timer-pause-btn" type="button" class="px-4 py-3 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-sm hover:bg-slate-100 transition">
+            Pausar
+          </button>
+          <button id="timer-reset-btn" type="button" class="px-3.5 py-3 rounded-xl bg-white border border-slate-300 text-slate-500 font-semibold text-sm hover:bg-slate-100 transition" title="Reiniciar 25 minutos">
+            Zerar
+          </button>
+        </div>
+      </div>
+
+      <!-- Checklist de Micropassos da Tarefa Ativa -->
+      <div class="mt-6">
+        <div class="flex items-center justify-between mb-2">
+          <label for="microstep-input" class="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+            Micropassos (Quebre em ações de 2 minutos)
+          </label>
+          <span id="microstep-counter" class="text-xs font-semibold text-slate-500">0/0</span>
+        </div>
+        <form id="microstep-form" class="flex gap-2">
+          <input
+            id="microstep-input"
+            type="text"
+            placeholder="Ex.: Abrir planilha, separar 3 itens e enviar..."
+            class="flex-1 px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-navy-900"
+          />
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-slate-800 text-white text-sm font-bold hover:bg-slate-700 transition">
+            + Passo
+          </button>
+        </form>
+        <ul id="microstep-list" class="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
+          <!-- Micropassos renderizados via JS -->
+        </ul>
+      </div>
+
+      <!-- Rodapé do Modo Foco: Concluir Tarefa Ativa -->
+      <div class="mt-6 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <button id="focus-park-btn" type="button" class="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-600 text-xs font-bold hover:bg-slate-100 transition">
+          Mover p/ Estacionamento
+        </button>
+        <button id="focus-complete-btn" type="button" class="px-5 py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-sm hover:bg-emerald-700 shadow-sm transition flex items-center gap-2">
+          <span>✓ Concluir Tarefa Ativa e Riscar</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CABEÇALHO SUPERIOR FIXO -->
+  <header class="bg-navy-900 text-white border-b-4 border-amber-500 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-extrabold uppercase tracking-wider">
+            Sistema Papel + Gemini
+          </span>
+          <span id="current-date-label" class="text-xs text-slate-300 font-medium"></span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight mt-1">
+          Painel Diário TDAH — Descarga Mental &amp; Foco
+        </h1>
+      </div>
+
+      <!-- Barra de Ações Principais -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Contador de Dopamina -->
+        <div id="dopamine-badge" class="flex items-center gap-2 bg-navy-800 border border-navy-700 px-3.5 py-2 rounded-xl">
+          <span class="text-emerald-400 font-extrabold text-sm">✓</span>
+          <div class="text-xs">
+            <span class="text-slate-300">Concluídas:</span>
+            <strong id="completed-count" class="font-mono text-white text-sm ml-1">0</strong>
+          </div>
+        </div>
+
+        <!-- Modo Foco Único -->
+        <button id="open-focus-btn" type="button" class="px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy-950 font-extrabold text-xs sm:text-sm transition flex items-center gap-1.5 shadow-xs">
+          <span>Modo Foco Único</span>
+        </button>
+
+        <!-- Exportar para o Gemini -->
+        <button id="export-gemini-btn" type="button" class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-navy-900 font-extrabold text-xs sm:text-sm transition flex items-center gap-1.5 shadow-xs">
+          <span>Exportar p/ Gemini</span>
+        </button>
+
+        <!-- Baixar HTML Offline -->
+        <button id="download-html-btn" type="button" class="px-3 py-2.5 rounded-xl bg-navy-800 hover:bg-navy-700 border border-navy-700 text-slate-100 font-semibold text-xs transition" title="Baixar arquivo HTML para salvar na Área de Trabalho">
+          Baixar App (.html)
+        </button>
+
+        <!-- Novo Dia / Limpar -->
+        <button id="new-day-btn" type="button" class="px-3 py-2.5 rounded-xl bg-navy-950/60 hover:bg-rose-950/80 border border-navy-700 text-slate-300 hover:text-rose-200 font-semibold text-xs transition">
+          Novo Dia
+        </button>
+      </div>
+    </div>
+
+    <!-- Barra de Comandos Rápidos do Gemini -->
+    <div class="bg-navy-950/80 border-t border-navy-800">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="text-slate-400 font-semibold">Comandos rápidos (clique p/ copiar e colar no chat único):</span>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-copy-cmd="Faz minha triagem diária" class="cmd-copy-btn px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-700 text-amber-300 font-mono font-semibold border border-navy-700 transition">
+            "Faz minha triagem diária"
+          </button>
+          <button type="button" data-copy-cmd="Estacionar: " class="cmd-copy-btn px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-700 text-slate-200 font-mono font-semibold border border-navy-700 transition">
+            "Estacionar:"
+          </button>
+          <button type="button" data-copy-cmd="Onde paramos?" class="cmd-copy-btn px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-700 text-slate-200 font-mono font-semibold border border-navy-700 transition">
+            "Onde paramos?"
+          </button>
+          <button type="button" data-copy-cmd="Fechar ciclo" class="cmd-copy-btn px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-700 text-emerald-300 font-mono font-semibold border border-navy-700 transition">
+            "Fechar ciclo"
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTEÚDO PRINCIPAL -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
+
+    <!-- 1. BARRA DE CAPTURA RÁPIDA (DESCARGA MENTAL) -->
+    <section aria-label="Captura Rápida" class="bg-white border-2 border-navy-900 rounded-2xl p-4 sm:p-5 shadow-xs">
+      <form id="brain-dump-form" class="flex flex-col sm:flex-row gap-3">
+        <div class="flex-1 relative">
+          <label for="brain-dump-input" class="sr-only">Capturar tarefa ou ideia rápida</label>
+          <input
+            id="brain-dump-input"
+            type="text"
+            autocomplete="off"
+            placeholder="Surgiu uma tarefa ou ideia? Digite aqui e aperte ENTER para tirar da cabeça..."
+            class="w-full px-4 py-3.5 text-base font-medium bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-navy-900 focus:ring-2 focus:ring-navy-900/15 transition"
+          />
+        </div>
+        <button type="submit" class="px-6 py-3.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-extrabold text-sm tracking-wide transition shrink-0 shadow-xs">
+          + Descarregar (Enter)
+        </button>
+      </form>
+      <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+        <span>Regra: Não organize enquanto captura. Jogue na <strong>Descarga Mental</strong> e volte ao que estava fazendo.</span>
+        <span class="font-mono text-[11px] text-slate-400">Salvamento local automático ativo</span>
+      </div>
+    </section>
+
+    <!-- 2. ÁREA DE TRABALHO: COLUNA DE DESCARGA + MATRIZ DE 4 BLOCOS -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- COLUNA ESQUERDA (4/12): DESCARGA MENTAL (LIXEIRA DE ENTRADA) -->
+      <section
+        data-bucket="dump"
+        class="drop-zone lg:col-span-4 bg-white border border-slate-300 rounded-2xl shadow-xs flex flex-col min-h-[420px]"
+      >
+        <div class="p-4 border-b border-slate-200 bg-slate-100/80 rounded-t-2xl flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-navy-900">
+              Descarga Mental (Entrada)
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">Triar depois para os 4 blocos ao lado</p>
+          </div>
+          <span id="count-dump" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono text-xs font-bold text-slate-700">
+            0
+          </span>
+        </div>
+
+        <div id="list-dump" class="p-3.5 flex-1 space-y-2.5">
+          <!-- Itens renderizados via JS -->
+        </div>
+      </section>
+
+      <!-- COLUNA DIREITA (8/12): OS 4 BLOCOS DE TRIAGEM -->
+      <div class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-5">
+
+        <!-- BLOCO 1: TOP 3 DO DIA (INADIÁVEIS - LIMITE RÍGIDO DE 3) -->
+        <section
+          data-bucket="top3"
+          class="drop-zone bg-white border-2 border-navy-900 rounded-2xl shadow-xs flex flex-col min-h-[250px]"
+        >
+          <div class="p-4 bg-navy-900 text-white rounded-t-[14px] flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-extrabold uppercase tracking-wider">
+                1. Top 3 do Dia (Inadiáveis)
+              </h2>
+              <p class="text-xs text-slate-300 mt-0.5">Máximo de 3 tarefas essenciais hoje</p>
+            </div>
+            <span id="badge-top3" class="px-2.5 py-1 rounded-lg bg-amber-500 text-navy-950 font-mono text-xs font-extrabold shrink-0">
+              0/3
+            </span>
+          </div>
+          <div id="top3-lock-banner" class="hidden px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs font-semibold">
+            Limite atingido (3/3). Conclua ou mova uma tarefa antes de adicionar outra.
+          </div>
+          <div id="list-top3" class="p-3.5 flex-1 space-y-2.5">
+            <!-- Itens Top 3 -->
+          </div>
+        </section>
+
+        <!-- BLOCO 2: LOTE RÁPIDO (< 5 MIN) -->
+        <section
+          data-bucket="quick"
+          class="drop-zone bg-white border border-slate-300 rounded-2xl shadow-xs flex flex-col min-h-[250px]"
+        >
+          <div class="p-4 bg-navy-50 border-b border-slate-200 rounded-t-2xl flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-extrabold uppercase tracking-wider text-navy-900">
+                2. Lote Rápido (&lt; 5 min)
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">Mensagens, Pix, ligações curtas em bloco</p>
+            </div>
+            <span id="count-quick" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono text-xs font-bold text-navy-900">
+              0
+            </span>
+          </div>
+          <div id="list-quick" class="p-3.5 flex-1 space-y-2.5">
+            <!-- Itens Lote Rápido -->
+          </div>
+        </section>
+
+        <!-- BLOCO 3: DELEGAR / COBRAR -->
+        <section
+          data-bucket="delegate"
+          class="drop-zone bg-white border border-slate-300 rounded-2xl shadow-xs flex flex-col min-h-[230px]"
+        >
+          <div class="p-4 bg-slate-50 border-b border-slate-200 rounded-t-2xl flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-800">
+                3. Delegar / Cobrar
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">Pendências que dependem de terceiros</p>
+            </div>
+            <span id="count-delegate" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono text-xs font-bold text-slate-700">
+              0
+            </span>
+          </div>
+          <div id="list-delegate" class="p-3.5 flex-1 space-y-2.5">
+            <!-- Itens Delegar -->
+          </div>
+        </section>
+
+        <!-- BLOCO 4: ESTACIONAMENTO -->
+        <section
+          data-bucket="parking"
+          class="drop-zone bg-white border border-slate-300 rounded-2xl shadow-xs flex flex-col min-h-[230px]"
+        >
+          <div class="p-4 bg-slate-50 border-b border-slate-200 rounded-t-2xl flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-700">
+                4. Estacionamento
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">Ideias soltas guardadas para outro dia</p>
+            </div>
+            <span id="count-parking" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono text-xs font-bold text-slate-600">
+              0
+            </span>
+          </div>
+          <div id="list-parking" class="p-3.5 flex-1 space-y-2.5">
+            <!-- Itens Estacionamento -->
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- RODAPÉ DISCRETO -->
+  <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 border-t border-slate-200 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+    <span>Dica: Para instalar como App no Windows 11, abra este arquivo no Edge ou Chrome e clique em <strong>Menu (⋮) &gt; Aplicativos &gt; Instalar este site como um aplicativo</strong>.</span>
+    <span class="font-mono text-[11px]">Offline-First • LocalStorage</span>
+  </footer>
+
+  <!-- LÓGICA DA APLICAÇÃO (100% AUTOCONTIDA) -->
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'painel_tdah_v1_state';
+
+      // Estado padrão inicial
+      let state = {
+        tasks: [],
+        activeFocusTaskId: null
+      };
+
+      // Estado do cronômetro (25 min = 1500s)
+      let timerSeconds = 25 * 60;
+      let timerInterval = null;
+      let draggedTaskId = null;
+
+      // Referências DOM
+      const brainDumpForm = document.getElementById('brain-dump-form');
+      const brainDumpInput = document.getElementById('brain-dump-input');
+      const completedCountEl = document.getElementById('completed-count');
+      const dopamineBadgeEl = document.getElementById('dopamine-badge');
+      const currentDateLabel = document.getElementById('current-date-label');
+
+      // Formata data atual em PT-BR
+      function renderDate() {
+        const now = new Date();
+        const formatted = now.toLocaleDateString('pt-BR', {
+          weekday: 'long',
+          day: '2-digit',
+          month: 'long'
+        });
+        currentDateLabel.textContent = formatted.charAt(0).toUpperCase() + formatted.slice(1);
+      }
+
+      // Carrega estado do localStorage com tratamento de erro
+      function loadState() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed && Array.isArray(parsed.tasks)) {
+              state = parsed;
+            }
+          }
+        } catch (err) {
+          console.error('Erro ao ler localStorage:', err);
+        }
+      }
+
+      // Salva estado no localStorage
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          console.error('Erro ao salvar no localStorage:', err);
+          showToast('Aviso: Não foi possível salvar no armazenamento local.', 'warning');
+        }
+      }
+
+      // Exibe notificação visual (Toast) sem bloquear a tela
+      function showToast(message, type = 'default') {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        const colors = {
+          default: 'bg-navy-900 text-white border-navy-700',
+          success: 'bg-emerald-700 text-white border-emerald-500',
+          warning: 'bg-amber-600 text-white border-amber-400'
+        };
+        toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-semibold transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.default}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+
+        requestAnimationFrame(() => {
+          toast.classList.remove('translate-y-2', 'opacity-0');
+        });
+
+        setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => toast.remove(), 300);
+        }, 3200);
+      }
+
+      // Copia texto para a área de transferência usando execCommand (compatível com iFrames e arquivos locais)
+      function copyToClipboard(text, successMsg) {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.left = '-9999px';
+        textarea.style.top = '0';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+
+        let copied = false;
+        try {
+          copied = document.execCommand('copy');
+        } catch (err) {
+          copied = false;
+        }
+        document.body.removeChild(textarea);
+
+        if (copied) {
+          showToast(successMsg || 'Copiado para a área de transferência!', 'success');
+        } else {
+          showToast('Não foi possível copiar automaticamente. Selecione o texto manualmente.', 'warning');
+        }
+      }
+
+      // Gera ID único
+      function generateId() {
+        return 't_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+      }
+
+      // Adiciona nova tarefa na Descarga Mental
+      function addTask(text) {
+        const clean = text.trim();
+        if (!clean) return;
+
+        state.tasks.unshift({
+          id: generateId(),
+          text: clean,
+          bucket: 'dump',
+          completed: false,
+          microsteps: [],
+          createdAt: Date.now()
+        });
+
+        saveState();
+        renderAll();
+      }
+
+      // Conta quantas tarefas ABERTAS existem no Top 3
+      function getActiveTop3Count() {
+        return state.tasks.filter(t => t.bucket === 'top3' && !t.completed).length;
+      }
+
+      // Move tarefa entre colunas respeitando a trava rígida de 3 itens no Top 3
+      function moveTask(taskId, targetBucket) {
+        const task = state.tasks.find(t => t.id === taskId);
+        if (!task || task.bucket === targetBucket) return;
+
+        if (targetBucket === 'top3' && !task.completed) {
+          const currentTop3 = getActiveTop3Count();
+          if (currentTop3 >= 3) {
+            showToast('Trava de Foco: O Top 3 já tem 3 tarefas ativas! Conclua ou mova uma antes.', 'warning');
+            const top3Section = document.querySelector('[data-bucket="top3"]');
+            top3Section.classList.add('dopamine-pop');
+            setTimeout(() => top3Section.classList.remove('dopamine-pop'), 350);
+            return;
+          }
+        }
+
+        task.bucket = targetBucket;
+        saveState();
+        renderAll();
+      }
+
+      // Alterna conclusão da tarefa com feedback dopaminérgico
+      function toggleTaskComplete(taskId) {
+        const task = state.tasks.find(t => t.id === taskId);
+        if (!task) return;
+
+        // Se estava concluída no Top 3 e o usuário reabrir, checa limite
+        if (task.completed && task.bucket === 'top3' && getActiveTop3Count() >= 3) {
+          showToast('O Top 3 já está cheio (3/3). Mova a tarefa para reabri-la.', 'warning');
+          return;
+        }
+
+        task.completed = !task.completed;
+        saveState();
+        renderAll();
+
+        if (task.completed) {
+          dopamineBadgeEl.classList.remove('dopamine-pop');
+          void dopamineBadgeEl.offsetWidth;
+          dopamineBadgeEl.classList.add('dopamine-pop');
+          showToast('Tarefa riscada! +1 concluída hoje.', 'success');
+        }
+      }
+
+      // Exclui tarefa
+      function deleteTask(taskId) {
+        state.tasks = state.tasks.filter(t => t.id !== taskId);
+        if (state.activeFocusTaskId === taskId) {
+          state.activeFocusTaskId = null;
+        }
+        saveState();
+        renderAll();
+      }
+
+      // Cria o card HTML de cada tarefa
+      function createTaskCard(task) {
+        const card = document.createElement('div');
+        card.draggable = true;
+        card.dataset.taskId = task.id;
+        card.className = `group border rounded-xl p-3 transition-all cursor-grab active:cursor-grabbing ${
+          task.completed
+            ? 'bg-slate-50/80 border-slate-200 opacity-75'
+            : task.bucket === 'top3'
+            ? 'bg-navy-50/60 border-navy-200 hover:border-navy-900 shadow-2xs'
+            : 'bg-white border-slate-200 hover:border-slate-400 shadow-2xs'
+        }`;
+
+        // Eventos de Drag & Drop
+        card.addEventListener('dragstart', (e) => {
+          draggedTaskId = task.id;
+          card.classList.add('opacity-50');
+          e.dataTransfer.effectAllowed = 'move';
+        });
+        card.addEventListener('dragend', () => {
+          draggedTaskId = null;
+          card.classList.remove('opacity-50');
+          document.querySelectorAll('.drop-zone').forEach(z => z.classList.remove('drop-zone-active'));
+        });
+
+        // Linha superior: Checkbox + Texto + Botão Focar/Excluir
+        const topRow = document.createElement('div');
+        topRow.className = 'flex items-start gap-2.5';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = task.completed;
+        checkbox.ariaLabel = 'Marcar tarefa como concluída';
+        checkbox.className = 'mt-0.5 h-5 w-5 rounded-md border-slate-300 text-emerald-600 focus:ring-navy-900 cursor-pointer shrink-0';
+        checkbox.addEventListener('change', () => toggleTaskComplete(task.id));
+
+        const textSpan = document.createElement('span');
+        textSpan.textContent = task.text;
+        textSpan.className = `flex-1 text-sm font-medium leading-snug break-words ${
+          task.completed ? 'task-done-text' : 'text-slate-800'
+        }`;
+
+        const actionsRight = document.createElement('div');
+        actionsRight.className = 'flex items-center gap-1 shrink-0';
+
+        // Botão de Foco direto na tarefa (se não estiver concluída)
+        if (!task.completed) {
+          const focusBtn = document.createElement('button');
+          focusBtn.type = 'button';
+          focusBtn.title = 'Abrir no Modo Foco Único';
+          focusBtn.textContent = 'Focar';
+          focusBtn.className = 'px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold transition';
+          focusBtn.addEventListener('click', () => openFocusModal(task.id));
+          actionsRight.appendChild(focusBtn);
+        }
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.title = 'Remover tarefa';
+        delBtn.innerHTML = '&times;';
+        delBtn.className = 'w-6 h-6 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 font-bold text-base leading-none transition';
+        delBtn.addEventListener('click', () => deleteTask(task.id));
+        actionsRight.appendChild(delBtn);
+
+        topRow.appendChild(checkbox);
+        topRow.appendChild(textSpan);
+        topRow.appendChild(actionsRight);
+        card.appendChild(topRow);
+
+        // Indicador de micropassos, se existirem
+        if (task.microsteps && task.microsteps.length > 0) {
+          const doneSteps = task.microsteps.filter(s => s.done).length;
+          const stepBadge = document.createElement('div');
+          stepBadge.className = 'mt-2 ml-7 text-[11px] font-mono font-semibold text-navy-700';
+          stepBadge.textContent = `Micropassos: ${doneSteps}/${task.microsteps.length}`;
+          card.appendChild(stepBadge);
+        }
+
+        // Botões rápidos de triagem (1 clique para mover entre blocos sem precisar arrastar)
+        if (!task.completed) {
+          const moveBar = document.createElement('div');
+          moveBar.className = 'mt-2.5 ml-7 flex flex-wrap items-center gap-1';
+
+          const destinations = [
+            { key: 'top3', label: 'Top 3', style: 'bg-navy-900 text-white hover:bg-navy-700' },
+            { key: 'quick', label: '<5m', style: 'bg-slate-100 text-slate-700 hover:bg-slate-200' },
+            { key: 'delegate', label: 'Cobrar', style: 'bg-slate-100 text-slate-700 hover:bg-slate-200' },
+            { key: 'parking', label: 'Estacionar', style: 'bg-slate-100 text-slate-600 hover:bg-slate-200' },
+            { key: 'dump', label: 'Entrada', style: 'bg-slate-50 text-slate-500 hover:bg-slate-200' },
+          ];
+
+          destinations.forEach(dest => {
+            if (dest.key === task.bucket) return;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = `→ ${dest.label}`;
+            btn.className = `px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${dest.style}`;
+            btn.addEventListener('click', () => moveTask(task.id, dest.key));
+            moveBar.appendChild(btn);
+          });
+
+          card.appendChild(moveBar);
+        }
+
+        return card;
+      }
+
+      // Renderiza todas as listas e contadores
+      function renderAll() {
+        const buckets = ['dump', 'top3', 'quick', 'delegate', 'parking'];
+
+        buckets.forEach(bucket => {
+          const listEl = document.getElementById(`list-${bucket}`);
+          listEl.innerHTML = '';
+
+          // Ordena: não concluídas primeiro, concluídas embaixo
+          const items = state.tasks
+            .filter(t => t.bucket === bucket)
+            .sort((a, b) => Number(a.completed) - Number(b.completed));
+
+          if (items.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'h-24 border border-dashed border-slate-200 rounded-xl flex items-center justify-center text-xs text-slate-400 text-center px-4';
+            empty.textContent = bucket === 'dump'
+              ? 'Nenhuma tarefa solta. Digite acima para capturar.'
+              : 'Arraste itens para cá ou use os botões "→".';
+            listEl.appendChild(empty);
+          } else {
+            items.forEach(task => listEl.appendChild(createTaskCard(task)));
+          }
+        });
+
+        // Atualiza contadores
+        document.getElementById('count-dump').textContent = state.tasks.filter(t => t.bucket === 'dump' && !t.completed).length;
+        document.getElementById('count-quick').textContent = state.tasks.filter(t => t.bucket === 'quick' && !t.completed).length;
+        document.getElementById('count-delegate').textContent = state.tasks.filter(t => t.bucket === 'delegate' && !t.completed).length;
+        document.getElementById('count-parking').textContent = state.tasks.filter(t => t.bucket === 'parking' && !t.completed).length;
+
+        // Atualiza Badge Top 3 e Banner de Trava
+        const activeTop3 = getActiveTop3Count();
+        const badgeTop3 = document.getElementById('badge-top3');
+        const lockBanner = document.getElementById('top3-lock-banner');
+        badgeTop3.textContent = `${activeTop3}/3`;
+
+        if (activeTop3 >= 3) {
+          badgeTop3.className = 'px-2.5 py-1 rounded-lg bg-rose-500 text-white font-mono text-xs font-extrabold shrink-0';
+          lockBanner.classList.remove('hidden');
+        } else {
+          badgeTop3.className = 'px-2.5 py-1 rounded-lg bg-amber-500 text-navy-950 font-mono text-xs font-extrabold shrink-0';
+          lockBanner.classList.add('hidden');
+        }
+
+        // Contador global de Dopamina (tarefas riscadas)
+        const totalCompleted = state.tasks.filter(t => t.completed).length;
+        completedCountEl.textContent = totalCompleted;
+
+        // Se o Modo Foco estiver aberto, atualiza também
+        if (!document.getElementById('focus-modal').classList.contains('hidden')) {
+          renderFocusModalContent();
+        }
+      }
+
+      // Configura zonas de Drag & Drop nas 5 colunas
+      function setupDropZones() {
+        document.querySelectorAll('.drop-zone').forEach(zone => {
+          zone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            zone.classList.add('drop-zone-active');
+          });
+          zone.addEventListener('dragleave', (e) => {
+            if (!zone.contains(e.relatedTarget)) {
+              zone.classList.remove('drop-zone-active');
+            }
+          });
+          zone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            zone.classList.remove('drop-zone-active');
+            const targetBucket = zone.dataset.bucket;
+            if (draggedTaskId && targetBucket) {
+              moveTask(draggedTaskId, targetBucket);
+            }
+          });
+        });
+      }
+
+      // ==========================================
+      // MODO FOCO ÚNICO + TIMER 25 MIN + MICROPASSOS
+      // ==========================================
+      const focusModal = document.getElementById('focus-modal');
+      const focusSelector = document.getElementById('focus-task-selector');
+      const focusActiveTitle = document.getElementById('focus-active-title');
+      const microstepList = document.getElementById('microstep-list');
+      const microstepCounter = document.getElementById('microstep-counter');
+      const timerDisplay = document.getElementById('timer-display');
+
+      function openFocusModal(preferredTaskId = null) {
+        const openTasks = state.tasks.filter(t => !t.completed);
+        if (openTasks.length === 0) {
+          showToast('Adicione pelo menos uma tarefa antes de entrar no Modo Foco.', 'warning');
+          brainDumpInput.focus();
+          return;
+        }
+
+        if (preferredTaskId) {
+          state.activeFocusTaskId = preferredTaskId;
+        } else if (!state.activeFocusTaskId || !openTasks.some(t => t.id === state.activeFocusTaskId)) {
+          // Prioriza primeira tarefa do Top 3, senão primeira aberta
+          const firstTop3 = openTasks.find(t => t.bucket === 'top3');
+          state.activeFocusTaskId = firstTop3 ? firstTop3.id : openTasks[0].id;
+        }
+
+        saveState();
+        focusModal.classList.remove('hidden');
+        focusModal.classList.add('flex');
+        renderFocusModalContent();
+      }
+
+      function closeFocusModal() {
+        focusModal.classList.add('hidden');
+        focusModal.classList.remove('flex');
+      }
+
+      function renderFocusModalContent() {
+        const openTasks = state.tasks.filter(t => !t.completed);
+        focusSelector.innerHTML = '';
+
+        if (openTasks.length === 0) {
+          closeFocusModal();
+          return;
+        }
+
+        // Ordena Top 3 primeiro no seletor
+        const sorted = [...openTasks].sort((a, b) => (a.bucket === 'top3' ? -1 : 1));
+        sorted.forEach(t => {
+          const opt = document.createElement('option');
+          opt.value = t.id;
+          const prefix = t.bucket === 'top3' ? '[TOP 3] ' : '';
+          opt.textContent = prefix + (t.text.length > 42 ? t.text.slice(0, 42) + '...' : t.text);
+          if (t.id === state.activeFocusTaskId) opt.selected = true;
+          focusSelector.appendChild(opt);
+        });
+
+        const currentTask = openTasks.find(t => t.id === state.activeFocusTaskId) || sorted[0];
+        state.activeFocusTaskId = currentTask.id;
+        focusActiveTitle.textContent = currentTask.text;
+
+        // Renderiza micropassos
+        microstepList.innerHTML = '';
+        const steps = currentTask.microsteps || [];
+        const doneSteps = steps.filter(s => s.done).length;
+        microstepCounter.textContent = `${doneSteps}/${steps.length} passos`;
+
+        if (steps.length === 0) {
+          const hint = document.createElement('li');
+          hint.className = 'text-xs text-slate-400 italic py-2';
+          hint.textContent = 'Trava para começar? Escreva acima o menor passo físico possível (ex.: "Abrir arquivo X").';
+          microstepList.appendChild(hint);
+        } else {
+          steps.forEach((step, idx) => {
+            const li = document.createElement('li');
+            li.className = 'flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2';
+
+            const left = document.createElement('label');
+            left.className = 'flex items-center gap-2.5 flex-1 cursor-pointer';
+
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = step.done;
+            cb.className = 'h-4 w-4 rounded border-slate-300 text-emerald-600';
+            cb.addEventListener('change', () => {
+              step.done = !step.done;
+              saveState();
+              renderFocusModalContent();
+              renderAll();
+            });
+
+            const span = document.createElement('span');
+            span.textContent = step.text;
+            span.className = `text-sm ${step.done ? 'line-through text-slate-400' : 'text-slate-800 font-medium'}`;
+
+            left.appendChild(cb);
+            left.appendChild(span);
+
+            const rm = document.createElement('button');
+            rm.type = 'button';
+            rm.innerHTML = '&times;';
+            rm.className = 'text-slate-400 hover:text-rose-600 font-bold px-1.5';
+            rm.addEventListener('click', () => {
+              currentTask.microsteps.splice(idx, 1);
+              saveState();
+              renderFocusModalContent();
+              renderAll();
+            });
+
+            li.appendChild(left);
+            li.appendChild(rm);
+            microstepList.appendChild(li);
+          });
+        }
+      }
+
+      focusSelector.addEventListener('change', (e) => {
+        state.activeFocusTaskId = e.target.value;
+        saveState();
+        renderFocusModalContent();
+      });
+
+      document.getElementById('microstep-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('microstep-input');
+        const val = input.value.trim();
+        if (!val) return;
+
+        const task = state.tasks.find(t => t.id === state.activeFocusTaskId);
+        if (task) {
+          if (!task.microsteps) task.microsteps = [];
+          task.microsteps.push({ text: val, done: false });
+          input.value = '';
+          saveState();
+          renderFocusModalContent();
+          renderAll();
+        }
+      });
+
+      document.getElementById('focus-complete-btn').addEventListener('click', () => {
+        if (!state.activeFocusTaskId) return;
+        const completedId = state.activeFocusTaskId;
+        toggleTaskComplete(completedId);
+        const nextOpen = state.tasks.find(t => !t.completed && t.bucket === 'top3') || state.tasks.find(t => !t.completed);
+        if (nextOpen) {
+          state.activeFocusTaskId = nextOpen.id;
+          saveState();
+          renderFocusModalContent();
+        } else {
+          closeFocusModal();
+          showToast('Sensacional! Você zerou todas as tarefas ativas!', 'success');
+        }
+      });
+
+      document.getElementById('focus-park-btn').addEventListener('click', () => {
+        if (!state.activeFocusTaskId) return;
+        moveTask(state.activeFocusTaskId, 'parking');
+        showToast('Tarefa movida para o Estacionamento.');
+        const nextOpen = state.tasks.find(t => !t.completed);
+        if (nextOpen) {
+          state.activeFocusTaskId = nextOpen.id;
+          renderFocusModalContent();
+        } else {
+          closeFocusModal();
+        }
+      });
+
+      // Timer Pomodoro 25 min
+      function updateTimerUI() {
+        const mins = Math.floor(timerSeconds / 60).toString().padStart(2, '0');
+        const secs = (timerSeconds % 60).toString().padStart(2, '0');
+        timerDisplay.textContent = `${mins}:${secs}`;
+      }
+
+      document.getElementById('timer-start-btn').addEventListener('click', () => {
+        if (timerInterval) return;
+        timerInterval = setInterval(() => {
+          if (timerSeconds > 0) {
+            timerSeconds--;
+            updateTimerUI();
+          } else {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            showToast('Bloco de 25 minutos concluído! Respire ou risque a tarefa.', 'success');
+          }
+        }, 1000);
+        showToast('Cronômetro iniciado: 25 minutos de foco único.');
+      });
+
+      document.getElementById('timer-pause-btn').addEventListener('click', () => {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+          showToast('Cronômetro pausado.');
+        }
+      });
+
+      document.getElementById('timer-reset-btn').addEventListener('click', () => {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+        timerSeconds = 25 * 60;
+        updateTimerUI();
+      });
+
+      // ==========================================
+      // EXPORTAR PARA O GEMINI + DOWNLOAD OFFLINE
+      // ==========================================
+      function buildGeminiPrompt() {
+        const formatList = (bucket) => {
+          const items = state.tasks.filter(t => t.bucket === bucket);
+          if (items.length === 0) return '- (vazio)';
+          return items
+            .map(t => `- [${t.completed ? 'x' : ' '}] ${t.text}`)
+            .join('\n');
+        };
+
+        return [
+          'Faz minha triagem diária com base no meu painel atual:',
+          '',
+          '### 1. TOP 3 DO DIA (INADIÁVEIS)',
+          formatList('top3'),
+          '',
+          '### 2. DESCARGA MENTAL (ITENS SOLTOS PARA TRIAR)',
+          formatList('dump'),
+          '',
+          '### 3. LOTE RÁPIDO (< 5 MIN)',
+          formatList('quick'),
+          '',
+          '### 4. DELEGAR / COBRAR',
+          formatList('delegate'),
+          '',
+          '### 5. ESTACIONAMENTO',
+          formatList('parking'),
+          '',
+          'Organize o que está na Descarga Mental, valide meu Top 3 e quebre em micropassos apenas a primeira tarefa para começarmos agora.'
+        ].join('\n');
+      }
+
+      document.getElementById('export-gemini-btn').addEventListener('click', () => {
+        const promptText = buildGeminiPrompt();
+        copyToClipboard(promptText, 'Painel copiado! Cole agora no seu Chat Único do Gemini (Ctrl+V).');
+      });
+
+      // Botões da barra de comandos rápidos
+      document.querySelectorAll('.cmd-copy-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cmd = btn.getAttribute('data-copy-cmd');
+          copyToClipboard(cmd, `Comando "${cmd}" copiado!`);
+        });
+      });
+
+      // Baixar o próprio arquivo HTML standalone para salvar na Área de Trabalho
+      document.getElementById('download-html-btn').addEventListener('click', () => {
+        try {
+          const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+          const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'Painel_Diario_TDAH.html';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('Arquivo "Painel_Diario_TDAH.html" baixado! Salve na Área de Trabalho.', 'success');
+        } catch (err) {
+          showToast('Use Ctrl+S no navegador para salvar esta página na Área de Trabalho.', 'warning');
+        }
+      });
+
+      // Modal customizado para "Novo Dia / Limpar"
+      const confirmModal = document.getElementById('confirm-modal');
+      document.getElementById('new-day-btn').addEventListener('click', () => {
+        document.getElementById('confirm-title').textContent = 'Iniciar Novo Dia ou Limpar Concluídos';
+        document.getElementById('confirm-message').textContent =
+          'Escolha se deseja remover apenas as tarefas já riscadas (concluídas) ou zerar todo o painel para começar um novo dia do zero.';
+        const secBtn = document.getElementById('confirm-secondary-btn');
+        secBtn.classList.remove('hidden');
+        confirmModal.classList.remove('hidden');
+        confirmModal.classList.add('flex');
+      });
+
+      document.getElementById('confirm-cancel-btn').addEventListener('click', () => {
+        confirmModal.classList.add('hidden');
+        confirmModal.classList.remove('flex');
+      });
+
+      document.getElementById('confirm-secondary-btn').addEventListener('click', () => {
+        state.tasks = state.tasks.filter(t => !t.completed);
+        saveState();
+        renderAll();
+        confirmModal.classList.add('hidden');
+        confirmModal.classList.remove('flex');
+        showToast('Tarefas concluídas removidas!', 'success');
+      });
+
+      document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+        state.tasks = [];
+        state.activeFocusTaskId = null;
+        saveState();
+        renderAll();
+        confirmModal.classList.add('hidden');
+        confirmModal.classList.remove('flex');
+        showToast('Painel zerado para um novo dia!', 'success');
+      });
+
+      // Eventos principais
+      brainDumpForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        addTask(brainDumpInput.value);
+        brainDumpInput.value = '';
+        brainDumpInput.focus();
+      });
+
+      document.getElementById('open-focus-btn').addEventListener('click', () => openFocusModal());
+      document.getElementById('close-focus-btn').addEventListener('click', closeFocusModal);
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeFocusModal();
+          confirmModal.classList.add('hidden');
+          confirmModal.classList.remove('flex');
+        }
+      });
+
+      // Inicialização
+      renderDate();
+      loadState();
+      setupDropZones();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
