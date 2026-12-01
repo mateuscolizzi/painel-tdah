@@ -220,6 +220,11 @@
           <span>Modo Foco Único</span>
         </button>
 
+        <!-- Botão Auto-Triar por palavras-chave e prefixos -->
+        <button id="auto-triage-btn" type="button" class="px-3.5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-navy-950 font-extrabold text-xs sm:text-sm transition flex items-center gap-1.5 shadow-xs" title="Pré-classifica automaticamente os itens pendentes da Descarga Mental">
+          <span>Auto-Triar</span>
+        </button>
+
         <!-- Exportar para o Gemini -->
         <button id="export-gemini-btn" type="button" class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-navy-900 font-extrabold text-xs sm:text-sm transition flex items-center gap-1.5 shadow-xs">
           <span>Exportar p/ Gemini</span>
@@ -271,7 +276,7 @@
             id="brain-dump-input"
             type="text"
             autocomplete="off"
-            placeholder="Surgiu uma tarefa ou ideia? Digite aqui e aperte ENTER para tirar da cabeça..."
+            placeholder="Digite ou use prefixos (lote:, cobrar:, estacionar:, top:) e aperte ENTER..."
             class="w-full px-4 py-3.5 text-base font-medium bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-navy-900 focus:ring-2 focus:ring-navy-900/15 transition"
           />
         </div>
@@ -280,8 +285,21 @@
         </button>
       </form>
       <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-        <span>Regra: Não organize enquanto captura. Jogue na <strong>Descarga Mental</strong> e volte ao que estava fazendo.</span>
+        <span>
+          Prefixos na frente: <strong class="font-mono text-navy-900">top:/foco:/1:</strong> •
+          <strong class="font-mono text-navy-900">lote:/rapido:/5m:</strong> •
+          <strong class="font-mono text-navy-900">cobrar:/delegar:/3:</strong> •
+          <strong class="font-mono text-navy-900">estacionar:/ideia:/depois:</strong>
+        </span>
         <span class="font-mono text-[11px] text-slate-400">Salvamento local automático ativo</span>
+      </div>
+
+      <!-- Resumo discreto de pré-classificação e revisão manual -->
+      <div id="triage-summary-banner" class="hidden mt-3 px-3.5 py-2.5 rounded-xl bg-navy-50 border border-navy-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-navy-900">
+        <div id="triage-summary-text" class="font-semibold"></div>
+        <button id="dismiss-triage-summary-btn" type="button" class="self-start sm:self-auto px-2.5 py-1 rounded-lg bg-white border border-navy-200 text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition">
+          Ocultar resumo
+        </button>
       </div>
     </section>
 
@@ -525,15 +543,196 @@
         return 't_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
       }
 
-      // Adiciona nova tarefa na Descarga Mental
+      // Normaliza acentos e caixa baixa para casar palavras-chave com segurança
+      function normalizeText(str) {
+        return String(str || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      // Interpreta prefixos rápidos no início do texto digitado na captura
+      function parsePrefixInput(rawText) {
+        const trimmed = String(rawText || '').trim();
+        const match = trimmed.match(/^(top|foco|1|lote|rapido|rápido|5m|cobrar|delegar|3|estacionar|ideia|depois)\s*:\s*(.*)$/i);
+
+        if (!match) {
+          return { bucket: 'dump', text: trimmed, hadPrefix: false };
+        }
+
+        const prefix = normalizeText(match[1]);
+        const cleanText = match[2].trim();
+
+        // Se o usuário digitou apenas o prefixo sem conteúdo, mantém na entrada como está
+        if (!cleanText) {
+          return { bucket: 'dump', text: trimmed, hadPrefix: false };
+        }
+
+        const prefixMap = {
+          top: 'top3',
+          foco: 'top3',
+          '1': 'top3',
+          lote: 'quick',
+          rapido: 'quick',
+          '5m': 'quick',
+          cobrar: 'delegate',
+          delegar: 'delegate',
+          '3': 'delegate',
+          estacionar: 'parking',
+          ideia: 'parking',
+          depois: 'parking'
+        };
+
+        return {
+          bucket: prefixMap[prefix] || 'dump',
+          text: cleanText,
+          hadPrefix: true
+        };
+      }
+
+      // Classifica texto por palavras-chave para o botão Auto-Triar
+      function classifyByKeywords(rawText) {
+        const norm = normalizeText(rawText);
+
+        // 1. Estacionamento
+        const parkingKeywords = ['ideia', 'futuro', 'pesquisar', 'estudar', 'ver depois', 'orcar depois', 'orçar depois'];
+        if (parkingKeywords.some(kw => norm.includes(normalizeText(kw)))) {
+          return 'parking';
+        }
+
+        // 2. Delegar / Cobrar
+        const delegateKeywords = [
+          'cobrar', 'delegar', 'aguardar', 'pedir',
+          'verificar com', 'alinhar com', 'fechar com',
+          'oseias', 'alexson', 'vagner', 'valdecir',
+          'giovani', 'caio', 'totonho'
+        ];
+        const hasOsTerm = /(^|\s|[^a-z0-9])os(\s|$|[^a-z0-9])/i.test(norm);
+        if (hasOsTerm || delegateKeywords.some(kw => norm.includes(normalizeText(kw)))) {
+          return 'delegate';
+        }
+
+        // 3. Lote Rápido (< 5 min)
+        const quickKeywords = [
+          'ligar', 'mandar', 'enviar', 'mensagem', 'whats',
+          'pix', 'pagar', 'comprar', 'marcar', 'agendar',
+          'email', 'e-mail', 'confirmar'
+        ];
+        if (quickKeywords.some(kw => norm.includes(normalizeText(kw)))) {
+          return 'quick';
+        }
+
+        return null;
+      }
+
+      // Exibe o banner discreto com a contagem exata da última auto-triagem
+      function renderTriageSummary(summary) {
+        const banner = document.getElementById('triage-summary-banner');
+        const textEl = document.getElementById('triage-summary-text');
+        if (!summary) {
+          banner.classList.add('hidden');
+          return;
+        }
+
+        const parts = [];
+        if (summary.movedQuick > 0) parts.push(`${summary.movedQuick} p/ Lote Rápido`);
+        if (summary.movedDelegate > 0) parts.push(`${summary.movedDelegate} p/ Delegar/Cobrar`);
+        if (summary.movedParking > 0) parts.push(`${summary.movedParking} p/ Estacionamento`);
+        if (summary.movedTop3 > 0) parts.push(`${summary.movedTop3} p/ Top 3`);
+
+        const totalMoved = summary.movedQuick + summary.movedDelegate + summary.movedParking + summary.movedTop3;
+        let msg = totalMoved > 0
+          ? `Auto-Triar classificou ${totalMoved} ${totalMoved === 1 ? 'item' : 'itens'} (${parts.join(' • ')}).`
+          : 'Auto-Triar não encontrou novas correspondências automáticas.';
+
+        const notes = [];
+        if (summary.overflowTop3 > 0) {
+          notes.push(`${summary.overflowTop3} ${summary.overflowTop3 === 1 ? 'item excedeu' : 'itens excederam'} o limite de 3 no Top 3 e permaneceu na Descarga Mental`);
+        }
+        if (summary.manualReview > 0) {
+          notes.push(`${summary.manualReview} ${summary.manualReview === 1 ? 'item ficou' : 'itens ficaram'} para revisão manual ou escolha do Top 3`);
+        }
+        if (notes.length > 0) {
+          msg += ` Aviso: ${notes.join('; ')}.`;
+        }
+
+        textEl.textContent = msg;
+        banner.classList.remove('hidden');
+      }
+
+      // Executa Auto-Triar sobre os itens pendentes da Descarga Mental
+      function runAutoTriage() {
+        const pendingDump = state.tasks.filter(t => t.bucket === 'dump' && !t.completed);
+        if (pendingDump.length === 0) {
+          showToast('Não há itens pendentes na Descarga Mental para pré-classificar.', 'warning');
+          return;
+        }
+
+        const summary = {
+          movedQuick: 0,
+          movedDelegate: 0,
+          movedParking: 0,
+          movedTop3: 0,
+          overflowTop3: 0,
+          manualReview: 0
+        };
+
+        pendingDump.forEach(task => {
+          const parsed = parsePrefixInput(task.text);
+          if (parsed.hadPrefix) {
+            task.text = parsed.text;
+            if (parsed.bucket === 'top3') {
+              if (getActiveTop3Count() < 3) {
+                task.bucket = 'top3';
+                summary.movedTop3++;
+              } else {
+                summary.overflowTop3++;
+              }
+              return;
+            }
+            task.bucket = parsed.bucket;
+            if (parsed.bucket === 'quick') summary.movedQuick++;
+            if (parsed.bucket === 'delegate') summary.movedDelegate++;
+            if (parsed.bucket === 'parking') summary.movedParking++;
+            return;
+          }
+
+          const keywordBucket = classifyByKeywords(task.text);
+          if (keywordBucket) {
+            task.bucket = keywordBucket;
+            if (keywordBucket === 'quick') summary.movedQuick++;
+            if (keywordBucket === 'delegate') summary.movedDelegate++;
+            if (keywordBucket === 'parking') summary.movedParking++;
+          } else {
+            summary.manualReview++;
+          }
+        });
+
+        saveState();
+        renderAll();
+        renderTriageSummary(summary);
+        showToast('Pré-classificação concluída! Ajuste qualquer item se precisar.', 'success');
+      }
+
+      // Adiciona nova tarefa aplicando prefixos rápidos se houver
       function addTask(text) {
-        const clean = text.trim();
-        if (!clean) return;
+        const parsed = parsePrefixInput(text);
+        if (!parsed.text) return;
+
+        let targetBucket = parsed.bucket;
+        let overflowMsg = false;
+
+        if (targetBucket === 'top3' && getActiveTop3Count() >= 3) {
+          targetBucket = 'dump';
+          overflowMsg = true;
+        }
 
         state.tasks.unshift({
           id: generateId(),
-          text: clean,
-          bucket: 'dump',
+          text: parsed.text,
+          bucket: targetBucket,
           completed: false,
           microsteps: [],
           createdAt: Date.now()
@@ -541,6 +740,18 @@
 
         saveState();
         renderAll();
+
+        if (overflowMsg) {
+          showToast('Top 3 já está cheio (3/3). Item enviado para Descarga Mental.', 'warning');
+        } else if (parsed.hadPrefix) {
+          const labels = {
+            top3: 'Top 3 do Dia',
+            quick: 'Lote Rápido (< 5 min)',
+            delegate: 'Delegar / Cobrar',
+            parking: 'Estacionamento'
+          };
+          showToast(`Enviado direto para ${labels[targetBucket]}.`, 'success');
+        }
       }
 
       // Conta quantas tarefas ABERTAS existem no Top 3
@@ -1105,6 +1316,10 @@
 
       document.getElementById('open-focus-btn').addEventListener('click', () => openFocusModal());
       document.getElementById('close-focus-btn').addEventListener('click', closeFocusModal);
+      document.getElementById('auto-triage-btn').addEventListener('click', runAutoTriage);
+      document.getElementById('dismiss-triage-summary-btn').addEventListener('click', () => {
+        renderTriageSummary(null);
+      });
 
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
