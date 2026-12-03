@@ -4,9 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Painel Diário TDAH — Descarga Mental & Foco</title>
-  <!-- Tailwind CSS via CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
@@ -26,1315 +24,1130 @@
               700: '#1E4E7F',
               100: '#E6EEF6',
               50: '#F3F7FB',
-            }
-          }
-        }
-      }
+            },
+          },
+        },
+      },
     };
   </script>
-  <style>
-    /* Estilos auxiliares para micro-interações e impressão/foco */
-    body {
-      background-color: #F4F6F9;
-      color: #0F172A;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    /* Animação de conclusão de tarefa (riscado suave + pulso dopamina) */
-    .task-done-text {
-      text-decoration: line-through;
-      text-decoration-thickness: 2px;
-      text-decoration-color: #10B981;
-      color: #64748B;
-      transition: all 0.25s ease;
-    }
-
-    @keyframes dopaminePop {
-      0% { transform: scale(1); }
-      45% { transform: scale(1.06); }
-      100% { transform: scale(1); }
-    }
-    .dopamine-pop {
-      animation: dopaminePop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    /* Destaque de área ao arrastar (Drag & Drop) */
-    .drop-zone-active {
-      outline: 2px dashed #0F2942;
-      outline-offset: -4px;
-      background-color: #E6EEF6 !important;
-    }
-
-    /* Scrollbar discreta e limpa */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    ::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #CBD5E1;
-      border-radius: 9999px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #94A3B8;
-    }
-  </style>
 </head>
-<body class="min-h-screen flex flex-col selection:bg-navy-900 selection:text-white">
+<body class="bg-slate-100 text-slate-900 min-h-screen antialiased selection:bg-amber-200 selection:text-slate-900">
+  <div id="app" class="max-w-7xl mx-auto px-4 py-5 sm:px-6 lg:px-8"></div>
 
-  <!-- TOAST DE FEEDBACK VISUAL (Substitui alert/confirm) -->
-  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
-
-  <!-- MODAL DE CONFIRMAÇÃO CUSTOMIZADO (Zero alert/confirm nativo) -->
-  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-    <div class="bg-white border border-slate-200 rounded-2xl shadow-xl max-w-md w-full p-6">
-      <h3 id="confirm-title" class="text-lg font-extrabold text-navy-900">Confirmar ação</h3>
-      <p id="confirm-message" class="text-sm text-slate-600 mt-2 leading-relaxed"></p>
-      <div class="mt-6 flex flex-wrap justify-end gap-2">
-        <button id="confirm-cancel-btn" type="button" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm hover:bg-slate-50 transition">
-          Cancelar
-        </button>
-        <button id="confirm-secondary-btn" type="button" class="hidden px-4 py-2.5 rounded-xl bg-amber-600 text-white font-semibold text-sm hover:bg-amber-700 transition">
-          Apenas Concluídos
-        </button>
-        <button id="confirm-ok-btn" type="button" class="px-4 py-2.5 rounded-xl bg-navy-900 text-white font-semibold text-sm hover:bg-navy-800 transition">
-          Confirmar
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL / OVERLAY MODO FOCO ÚNICO -->
-  <div id="focus-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-navy-950/90 backdrop-blur-sm p-4 overflow-y-auto">
-    <div class="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-2xl w-full p-6 sm:p-8 my-auto">
-      <div class="flex items-center justify-between border-b border-slate-200 pb-4">
-        <div class="flex items-center gap-2.5">
-          <span class="inline-flex h-3 w-3 rounded-full bg-amber-500 animate-pulse"></span>
-          <span class="text-xs font-extrabold uppercase tracking-wider text-navy-900">Modo Foco Único • Sem Dispersão</span>
-        </div>
-        <button id="close-focus-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200 transition">
-          Sair do Foco (ESC)
-        </button>
-      </div>
-
-      <!-- Tarefa Ativa #1 -->
-      <div class="mt-6 bg-navy-50 border-l-4 border-navy-900 rounded-r-xl p-5">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-[11px] font-bold uppercase tracking-wider text-navy-700">Tarefa Ativa Agora</span>
-          <select id="focus-task-selector" class="text-xs font-semibold bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-slate-700 focus:outline-none focus:border-navy-900">
-            <!-- Preenchido via JS com Top 3 / Tarefas abertas -->
-          </select>
-        </div>
-        <h2 id="focus-active-title" class="text-xl sm:text-2xl font-extrabold text-navy-900 mt-2 leading-snug">
-          Nenhuma tarefa no Top 3 ainda
-        </h2>
-      </div>
-
-      <!-- Cronômetro de Execução 25 min -->
-      <div class="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
-        <div>
-          <span class="text-xs font-bold uppercase tracking-wider text-slate-500 block">Bloco de Execução</span>
-          <div id="timer-display" class="font-mono text-4xl sm:text-5xl font-bold text-navy-900 tracking-tight mt-0.5">
-            25:00
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <button id="timer-start-btn" type="button" class="px-5 py-3 rounded-xl bg-navy-900 text-white font-bold text-sm hover:bg-navy-800 shadow-xs transition">
-            Iniciar 25m
-          </button>
-          <button id="timer-pause-btn" type="button" class="px-4 py-3 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-sm hover:bg-slate-100 transition">
-            Pausar
-          </button>
-          <button id="timer-reset-btn" type="button" class="px-3.5 py-3 rounded-xl bg-white border border-slate-300 text-slate-500 font-semibold text-sm hover:bg-slate-100 transition" title="Reiniciar 25 minutos">
-            Zerar
-          </button>
-        </div>
-      </div>
-
-      <!-- Checklist de Micropassos da Tarefa Ativa -->
-      <div class="mt-6">
-        <div class="flex items-center justify-between mb-2">
-          <label for="microstep-input" class="text-xs font-extrabold uppercase tracking-wider text-slate-700">
-            Micropassos (Quebre em ações de 2 minutos)
-          </label>
-          <span id="microstep-counter" class="text-xs font-semibold text-slate-500">0/0</span>
-        </div>
-        <form id="microstep-form" class="flex gap-2">
-          <input
-            id="microstep-input"
-            type="text"
-            placeholder="Ex.: Abrir planilha, separar 3 itens e enviar..."
-            class="flex-1 px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-navy-900"
-          />
-          <button type="submit" class="px-4 py-2.5 rounded-xl bg-slate-800 text-white text-sm font-bold hover:bg-slate-700 transition">
-            + Passo
-          </button>
-        </form>
-        <ul id="microstep-list" class="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
-          <!-- Micropassos renderizados via JS -->
-        </ul>
-      </div>
-
-      <!-- Rodapé do Modo Foco: Concluir Tarefa Ativa -->
-      <div class="mt-6 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <button id="focus-park-btn" type="button" class="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-600 text-xs font-bold hover:bg-slate-100 transition">
-          Mover p/ Estacionamento
-        </button>
-        <button id="focus-complete-btn" type="button" class="px-5 py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-sm hover:bg-emerald-700 shadow-sm transition flex items-center gap-2">
-          <span>✓ Concluir Tarefa Ativa e Riscar</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- CABEÇALHO SUPERIOR FIXO -->
-  <header class="bg-navy-900 text-white border-b-4 border-amber-500 shadow-sm">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-      <div>
-        <div class="flex items-center gap-2.5">
-          <span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-extrabold uppercase tracking-wider">
-            Sistema Papel + Gemini
-          </span>
-          <span id="current-date-label" class="text-xs text-slate-300 font-medium"></span>
-        </div>
-        <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight mt-1">
-          Painel Diário TDAH — Descarga Mental &amp; Foco
-        </h1>
-      </div>
-
-      <!-- Barra de Ações Principais -->
-      <div class="flex flex-wrap items-center gap-2">
-        <!-- Contador de Dopamina -->
-        <div id="dopamine-badge" class="flex items-center gap-2 bg-navy-800 border border-navy-700 px-3.5 py-2 rounded-xl">
-          <span class="text-emerald-400 font-extrabold text-sm">✓</span>
-          <div class="text-xs">
-            <span class="text-slate-300">Concluídas:</span>
-            <strong id="completed-count" class="font-mono text-white text-sm ml-1">0</strong>
-          </div>
-        </div>
-
-        <!-- Modo Foco Único -->
-        <button id="open-focus-btn" type="button" class="px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy-950 font-extrabold text-xs sm:text-sm transition flex items-center gap-1.5 shadow-xs">
-          <span>Modo Foco Único</span>
-        </button>
-
-        <!-- Botão Auto-Triar por palavras-chave e prefixos -->
-        <button id="auto-triage-btn" type="button" class="px-3.5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-navy-950 font-extrabold text-xs sm:text-sm transition flex items-center gap-1.5 shadow-xs" title="Pré-classifica automaticamente os itens pendentes da Descarga Mental">
-          <span>Auto-Triar</span>
-        </button>
-
-        <!-- Exportar para o Gemini -->
-        <button id="export-gemini-btn" type="button" class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-navy-900 font-extrabold text-xs sm:text-sm transition flex items-center gap-1.5 shadow-xs">
-          <span>Exportar p/ Gemini</span>
-        </button>
-
-        <!-- Baixar HTML Offline -->
-        <button id="download-html-btn" type="button" class="px-3 py-2.5 rounded-xl bg-navy-800 hover:bg-navy-700 border border-navy-700 text-slate-100 font-semibold text-xs transition" title="Baixar arquivo HTML para salvar na Área de Trabalho">
-          Baixar App (.html)
-        </button>
-
-        <!-- Novo Dia / Limpar -->
-        <button id="new-day-btn" type="button" class="px-3 py-2.5 rounded-xl bg-navy-950/60 hover:bg-rose-950/80 border border-navy-700 text-slate-300 hover:text-rose-200 font-semibold text-xs transition">
-          Novo Dia
-        </button>
-      </div>
-    </div>
-
-    <!-- Barra de Comandos Rápidos do Gemini -->
-    <div class="bg-navy-950/80 border-t border-navy-800">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span class="text-slate-400 font-semibold">Comandos rápidos (clique p/ copiar e colar no chat único):</span>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button type="button" data-copy-cmd="Faz minha triagem diária" class="cmd-copy-btn px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-700 text-amber-300 font-mono font-semibold border border-navy-700 transition">
-            "Faz minha triagem diária"
-          </button>
-          <button type="button" data-copy-cmd="Estacionar: " class="cmd-copy-btn px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-700 text-slate-200 font-mono font-semibold border border-navy-700 transition">
-            "Estacionar:"
-          </button>
-          <button type="button" data-copy-cmd="Onde paramos?" class="cmd-copy-btn px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-700 text-slate-200 font-mono font-semibold border border-navy-700 transition">
-            "Onde paramos?"
-          </button>
-          <button type="button" data-copy-cmd="Fechar ciclo" class="cmd-copy-btn px-2.5 py-1 rounded-lg bg-navy-800 hover:bg-navy-700 text-emerald-300 font-mono font-semibold border border-navy-700 transition">
-            "Fechar ciclo"
-          </button>
-        </div>
-      </div>
-    </div>
-  </header>
-
-  <!-- CONTEÚDO PRINCIPAL -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
-
-    <!-- 1. BARRA DE CAPTURA RÁPIDA (DESCARGA MENTAL) -->
-    <section aria-label="Captura Rápida" class="bg-white border-2 border-navy-900 rounded-2xl p-4 sm:p-5 shadow-xs">
-      <form id="brain-dump-form" class="flex flex-col sm:flex-row gap-3">
-        <div class="flex-1 relative">
-          <label for="brain-dump-input" class="sr-only">Capturar tarefa ou ideia rápida</label>
-          <input
-            id="brain-dump-input"
-            type="text"
-            autocomplete="off"
-            placeholder="Digite ou use prefixos (lote:, cobrar:, estacionar:, top:) e aperte ENTER..."
-            class="w-full px-4 py-3.5 text-base font-medium bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-navy-900 focus:ring-2 focus:ring-navy-900/15 transition"
-          />
-        </div>
-        <button type="submit" class="px-6 py-3.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-extrabold text-sm tracking-wide transition shrink-0 shadow-xs">
-          + Descarregar (Enter)
-        </button>
-      </form>
-      <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-        <span>
-          Prefixos na frente: <strong class="font-mono text-navy-900">top:/foco:/1:</strong> •
-          <strong class="font-mono text-navy-900">lote:/rapido:/5m:</strong> •
-          <strong class="font-mono text-navy-900">cobrar:/delegar:/3:</strong> •
-          <strong class="font-mono text-navy-900">estacionar:/ideia:/depois:</strong>
-        </span>
-        <span class="font-mono text-[11px] text-slate-400">Salvamento local automático ativo</span>
-      </div>
-
-      <!-- Resumo discreto de pré-classificação e revisão manual -->
-      <div id="triage-summary-banner" class="hidden mt-3 px-3.5 py-2.5 rounded-xl bg-navy-50 border border-navy-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-navy-900">
-        <div id="triage-summary-text" class="font-semibold"></div>
-        <button id="dismiss-triage-summary-btn" type="button" class="self-start sm:self-auto px-2.5 py-1 rounded-lg bg-white border border-navy-200 text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition">
-          Ocultar resumo
-        </button>
-      </div>
-    </section>
-
-    <!-- 2. ÁREA DE TRABALHO: COLUNA DE DESCARGA + MATRIZ DE 4 BLOCOS -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
-      <!-- COLUNA ESQUERDA (4/12): DESCARGA MENTAL (LIXEIRA DE ENTRADA) -->
-      <section
-        data-bucket="dump"
-        class="drop-zone lg:col-span-4 bg-white border border-slate-300 rounded-2xl shadow-xs flex flex-col min-h-[420px]"
-      >
-        <div class="p-4 border-b border-slate-200 bg-slate-100/80 rounded-t-2xl flex items-center justify-between">
-          <div>
-            <h2 class="text-sm font-extrabold uppercase tracking-wider text-navy-900">
-              Descarga Mental (Entrada)
-            </h2>
-            <p class="text-xs text-slate-500 mt-0.5">Triar depois para os 4 blocos ao lado</p>
-          </div>
-          <span id="count-dump" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono text-xs font-bold text-slate-700">
-            0
-          </span>
-        </div>
-
-        <div id="list-dump" class="p-3.5 flex-1 space-y-2.5">
-          <!-- Itens renderizados via JS -->
-        </div>
-      </section>
-
-      <!-- COLUNA DIREITA (8/12): OS 4 BLOCOS DE TRIAGEM -->
-      <div class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-5">
-
-        <!-- BLOCO 1: TOP 3 DO DIA (INADIÁVEIS - LIMITE RÍGIDO DE 3) -->
-        <section
-          data-bucket="top3"
-          class="drop-zone bg-white border-2 border-navy-900 rounded-2xl shadow-xs flex flex-col min-h-[250px]"
-        >
-          <div class="p-4 bg-navy-900 text-white rounded-t-[14px] flex items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-extrabold uppercase tracking-wider">
-                1. Top 3 do Dia (Inadiáveis)
-              </h2>
-              <p class="text-xs text-slate-300 mt-0.5">Máximo de 3 tarefas essenciais hoje</p>
-            </div>
-            <span id="badge-top3" class="px-2.5 py-1 rounded-lg bg-amber-500 text-navy-950 font-mono text-xs font-extrabold shrink-0">
-              0/3
-            </span>
-          </div>
-          <div id="top3-lock-banner" class="hidden px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs font-semibold">
-            Limite atingido (3/3). Conclua ou mova uma tarefa antes de adicionar outra.
-          </div>
-          <div id="list-top3" class="p-3.5 flex-1 space-y-2.5">
-            <!-- Itens Top 3 -->
-          </div>
-        </section>
-
-        <!-- BLOCO 2: LOTE RÁPIDO (< 5 MIN) -->
-        <section
-          data-bucket="quick"
-          class="drop-zone bg-white border border-slate-300 rounded-2xl shadow-xs flex flex-col min-h-[250px]"
-        >
-          <div class="p-4 bg-navy-50 border-b border-slate-200 rounded-t-2xl flex items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-extrabold uppercase tracking-wider text-navy-900">
-                2. Lote Rápido (&lt; 5 min)
-              </h2>
-              <p class="text-xs text-slate-500 mt-0.5">Mensagens, Pix, ligações curtas em bloco</p>
-            </div>
-            <span id="count-quick" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono text-xs font-bold text-navy-900">
-              0
-            </span>
-          </div>
-          <div id="list-quick" class="p-3.5 flex-1 space-y-2.5">
-            <!-- Itens Lote Rápido -->
-          </div>
-        </section>
-
-        <!-- BLOCO 3: DELEGAR / COBRAR -->
-        <section
-          data-bucket="delegate"
-          class="drop-zone bg-white border border-slate-300 rounded-2xl shadow-xs flex flex-col min-h-[230px]"
-        >
-          <div class="p-4 bg-slate-50 border-b border-slate-200 rounded-t-2xl flex items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-800">
-                3. Delegar / Cobrar
-              </h2>
-              <p class="text-xs text-slate-500 mt-0.5">Pendências que dependem de terceiros</p>
-            </div>
-            <span id="count-delegate" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono text-xs font-bold text-slate-700">
-              0
-            </span>
-          </div>
-          <div id="list-delegate" class="p-3.5 flex-1 space-y-2.5">
-            <!-- Itens Delegar -->
-          </div>
-        </section>
-
-        <!-- BLOCO 4: ESTACIONAMENTO -->
-        <section
-          data-bucket="parking"
-          class="drop-zone bg-white border border-slate-300 rounded-2xl shadow-xs flex flex-col min-h-[230px]"
-        >
-          <div class="p-4 bg-slate-50 border-b border-slate-200 rounded-t-2xl flex items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-700">
-                4. Estacionamento
-              </h2>
-              <p class="text-xs text-slate-500 mt-0.5">Ideias soltas guardadas para outro dia</p>
-            </div>
-            <span id="count-parking" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono text-xs font-bold text-slate-600">
-              0
-            </span>
-          </div>
-          <div id="list-parking" class="p-3.5 flex-1 space-y-2.5">
-            <!-- Itens Estacionamento -->
-          </div>
-        </section>
-
-      </div>
-    </div>
-  </main>
-
-  <!-- RODAPÉ DISCRETO -->
-  <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 border-t border-slate-200 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
-    <span>Dica: Para instalar como App no Windows 11, abra este arquivo no Edge ou Chrome e clique em <strong>Menu (⋮) &gt; Aplicativos &gt; Instalar este site como um aplicativo</strong>.</span>
-    <span class="font-mono text-[11px]">Offline-First • LocalStorage</span>
-  </footer>
-
-  <!-- LÓGICA DA APLICAÇÃO (100% AUTOCONTIDA) -->
   <script>
-    (function () {
-      'use strict';
+    const STORAGE_KEY = 'painel_tdah_colizzi_v3';
+    const MAX_TOP_TASKS = 6;
 
-      const STORAGE_KEY = 'painel_tdah_v1_state';
+    const PREFIX_RULES = [
+      { bucket: 'top3', prefixes: ['top:', 'foco:', '1:'] },
+      { bucket: 'lote', prefixes: ['lote:', 'rapido:', 'rápido:', '5m:'] },
+      { bucket: 'cobrar', prefixes: ['cobrar:', 'delegar:', '3:'] },
+      { bucket: 'estacionar', prefixes: ['estacionar:', 'ideia:', 'depois:'] },
+    ];
 
-      // Estado padrão inicial
-      let state = {
-        tasks: [],
-        activeFocusTaskId: null
-      };
+    const KEYWORD_RULES = [
+      {
+        bucket: 'estacionar',
+        words: ['ideia', 'futuro', 'pesquisar', 'estudar', 'ver depois', 'orçar depois', 'orcar depois']
+      },
+      {
+        bucket: 'cobrar',
+        words: ['cobrar', 'delegar', 'aguardar', 'pedir', 'verificar com', 'alinhar com', 'fechar com', 'os ', 'oseias', 'alexson', 'vagner', 'valdecir', 'giovani', 'caio', 'totonho']
+      },
+      {
+        bucket: 'lote',
+        words: ['ligar', 'mandar', 'enviar', 'mensagem', 'whats', 'pix', 'pagar', 'comprar', 'marcar', 'agendar', 'email', 'e-mail', 'confirmar']
+      }
+    ];
 
-      // Estado do cronômetro (25 min = 1500s)
-      let timerSeconds = 25 * 60;
-      let timerInterval = null;
-      let draggedTaskId = null;
+    const BUCKET_META = {
+      inbox: {
+        title: 'DESCARGA MENTAL (ENTRADA)',
+        subtitle: 'Jogue aqui sem pensar ou use Auto-Triar / prefixos',
+        badgeClass: 'bg-slate-200 text-slate-800',
+        borderClass: 'border-slate-300',
+      },
+      focus: {
+        title: 'TABELA FOCO (SUBETAPAS ATIVAS)',
+        subtitle: 'Tarefas movidas para foco — desmembre passo a passo aqui',
+        badgeClass: 'bg-amber-400 text-slate-950 font-bold',
+        borderClass: 'border-amber-500',
+      },
+      top3: {
+        title: 'TOP DO DIA (INADIÁVEIS)',
+        subtitle: `Até ${MAX_TOP_TASKS} prioridades reais hoje`,
+        badgeClass: 'bg-amber-300 text-slate-950 font-bold',
+        borderClass: 'border-amber-400',
+      },
+      lote: {
+        title: 'LOTE RÁPIDO (< 5 MIN)',
+        subtitle: 'Ligar, mandar, whats, pix, pagar, comprar, marcar, agendar',
+        badgeClass: 'bg-sky-100 text-sky-900',
+        borderClass: 'border-sky-300',
+      },
+      cobrar: {
+        title: 'DELEGAR / COBRAR',
+        subtitle: 'Pendências que dependem de terceiros ou alinhamento',
+        badgeClass: 'bg-purple-100 text-purple-900',
+        borderClass: 'border-purple-300',
+      },
+      estacionar: {
+        title: 'ESTACIONAMENTO',
+        subtitle: 'Ideias soltas e coisas para depois',
+        badgeClass: 'bg-emerald-100 text-emerald-900',
+        borderClass: 'border-emerald-300',
+      },
+    };
 
-      // Referências DOM
-      const brainDumpForm = document.getElementById('brain-dump-form');
-      const brainDumpInput = document.getElementById('brain-dump-input');
-      const completedCountEl = document.getElementById('completed-count');
-      const dopamineBadgeEl = document.getElementById('dopamine-badge');
-      const currentDateLabel = document.getElementById('current-date-label');
+    const COMMANDS = [
+      { label: '"Faz minha triagem diária"', text: 'Faz minha triagem diária' },
+      { label: '"Estacionar:"', text: 'Estacionar: ' },
+      { label: '"Onde paramos?"', text: 'Onde paramos?' },
+      { label: '"Fechar ciclo"', text: 'Fechar ciclo' },
+    ];
 
-      // Formata data atual em PT-BR
-      function renderDate() {
-        const now = new Date();
-        const formatted = now.toLocaleDateString('pt-BR', {
+    function defaultState() {
+      return {
+        dateLabel: new Date().toLocaleDateString('pt-BR', {
           weekday: 'long',
           day: '2-digit',
-          month: 'long'
-        });
-        currentDateLabel.textContent = formatted.charAt(0).toUpperCase() + formatted.slice(1);
-      }
+          month: 'long',
+        }),
+        inputText: '',
+        tasks: [],
+        completedCount: 0,
+        focusMode: false,
+        activeTaskId: null,
+        microSteps: {},
+        newMicroStepByTask: {},
+        newMicroStep: '',
+        timerSeconds: 25 * 60,
+        timerRunning: false,
+        toastMessage: '',
+        lastAutoTriagemSummary: '',
+        draggedTaskId: null,
+      };
+    }
 
-      // Carrega estado do localStorage com tratamento de erro
-      function loadState() {
-        try {
-          const saved = localStorage.getItem(STORAGE_KEY);
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            if (parsed && Array.isArray(parsed.tasks)) {
-              state = parsed;
-            }
-          }
-        } catch (err) {
-          console.error('Erro ao ler localStorage:', err);
-        }
-      }
-
-      // Salva estado no localStorage
-      function saveState() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch (err) {
-          console.error('Erro ao salvar no localStorage:', err);
-          showToast('Aviso: Não foi possível salvar no armazenamento local.', 'warning');
-        }
-      }
-
-      // Exibe notificação visual (Toast) sem bloquear a tela
-      function showToast(message, type = 'default') {
-        const container = document.getElementById('toast-container');
-        const toast = document.createElement('div');
-        const colors = {
-          default: 'bg-navy-900 text-white border-navy-700',
-          success: 'bg-emerald-700 text-white border-emerald-500',
-          warning: 'bg-amber-600 text-white border-amber-400'
-        };
-        toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-semibold transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.default}`;
-        toast.textContent = message;
-        container.appendChild(toast);
-
-        requestAnimationFrame(() => {
-          toast.classList.remove('translate-y-2', 'opacity-0');
-        });
-
-        setTimeout(() => {
-          toast.classList.add('opacity-0', 'translate-y-2');
-          setTimeout(() => toast.remove(), 300);
-        }, 3200);
-      }
-
-      // Copia texto para a área de transferência usando execCommand (compatível com iFrames e arquivos locais)
-      function copyToClipboard(text, successMsg) {
-        const textarea = document.createElement('textarea');
-        textarea.value = text;
-        textarea.style.position = 'fixed';
-        textarea.style.left = '-9999px';
-        textarea.style.top = '0';
-        document.body.appendChild(textarea);
-        textarea.focus();
-        textarea.select();
-
-        let copied = false;
-        try {
-          copied = document.execCommand('copy');
-        } catch (err) {
-          copied = false;
-        }
-        document.body.removeChild(textarea);
-
-        if (copied) {
-          showToast(successMsg || 'Copiado para a área de transferência!', 'success');
-        } else {
-          showToast('Não foi possível copiar automaticamente. Selecione o texto manualmente.', 'warning');
-        }
-      }
-
-      // Gera ID único
-      function generateId() {
-        return 't_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
-      }
-
-      // Normaliza acentos e caixa baixa para casar palavras-chave com segurança
-      function normalizeText(str) {
-        return String(str || '')
-          .toLowerCase()
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/\s+/g, ' ')
-          .trim();
-      }
-
-      // Interpreta prefixos rápidos no início do texto digitado na captura
-      function parsePrefixInput(rawText) {
-        const trimmed = String(rawText || '').trim();
-        const match = trimmed.match(/^(top|foco|1|lote|rapido|rápido|5m|cobrar|delegar|3|estacionar|ideia|depois)\s*:\s*(.*)$/i);
-
-        if (!match) {
-          return { bucket: 'dump', text: trimmed, hadPrefix: false };
-        }
-
-        const prefix = normalizeText(match[1]);
-        const cleanText = match[2].trim();
-
-        // Se o usuário digitou apenas o prefixo sem conteúdo, mantém na entrada como está
-        if (!cleanText) {
-          return { bucket: 'dump', text: trimmed, hadPrefix: false };
-        }
-
-        const prefixMap = {
-          top: 'top3',
-          foco: 'top3',
-          '1': 'top3',
-          lote: 'quick',
-          rapido: 'quick',
-          '5m': 'quick',
-          cobrar: 'delegate',
-          delegar: 'delegate',
-          '3': 'delegate',
-          estacionar: 'parking',
-          ideia: 'parking',
-          depois: 'parking'
-        };
-
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('painel_tdah_colizzi_v2');
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
         return {
-          bucket: prefixMap[prefix] || 'dump',
-          text: cleanText,
-          hadPrefix: true
+          ...defaultState(),
+          ...parsed,
+          microSteps: parsed.microSteps || {},
+          newMicroStepByTask: parsed.newMicroStepByTask || {},
+          timerRunning: false,
+          toastMessage: '',
+          draggedTaskId: null,
         };
+      } catch {
+        return defaultState();
       }
+    }
 
-      // Classifica texto por palavras-chave para o botão Auto-Triar
-      function classifyByKeywords(rawText) {
-        const norm = normalizeText(rawText);
+    let state = loadState();
+    let timerInterval = null;
 
-        // 1. Estacionamento
-        const parkingKeywords = ['ideia', 'futuro', 'pesquisar', 'estudar', 'ver depois', 'orcar depois', 'orçar depois'];
-        if (parkingKeywords.some(kw => norm.includes(normalizeText(kw)))) {
-          return 'parking';
-        }
-
-        // 2. Delegar / Cobrar
-        const delegateKeywords = [
-          'cobrar', 'delegar', 'aguardar', 'pedir',
-          'verificar com', 'alinhar com', 'fechar com',
-          'oseias', 'alexson', 'vagner', 'valdecir',
-          'giovani', 'caio', 'totonho'
-        ];
-        const hasOsTerm = /(^|\s|[^a-z0-9])os(\s|$|[^a-z0-9])/i.test(norm);
-        if (hasOsTerm || delegateKeywords.some(kw => norm.includes(normalizeText(kw)))) {
-          return 'delegate';
-        }
-
-        // 3. Lote Rápido (< 5 min)
-        const quickKeywords = [
-          'ligar', 'mandar', 'enviar', 'mensagem', 'whats',
-          'pix', 'pagar', 'comprar', 'marcar', 'agendar',
-          'email', 'e-mail', 'confirmar'
-        ];
-        if (quickKeywords.some(kw => norm.includes(normalizeText(kw)))) {
-          return 'quick';
-        }
-
-        return null;
-      }
-
-      // Exibe o banner discreto com a contagem exata da última auto-triagem
-      function renderTriageSummary(summary) {
-        const banner = document.getElementById('triage-summary-banner');
-        const textEl = document.getElementById('triage-summary-text');
-        if (!summary) {
-          banner.classList.add('hidden');
-          return;
-        }
-
-        const parts = [];
-        if (summary.movedQuick > 0) parts.push(`${summary.movedQuick} p/ Lote Rápido`);
-        if (summary.movedDelegate > 0) parts.push(`${summary.movedDelegate} p/ Delegar/Cobrar`);
-        if (summary.movedParking > 0) parts.push(`${summary.movedParking} p/ Estacionamento`);
-        if (summary.movedTop3 > 0) parts.push(`${summary.movedTop3} p/ Top 3`);
-
-        const totalMoved = summary.movedQuick + summary.movedDelegate + summary.movedParking + summary.movedTop3;
-        let msg = totalMoved > 0
-          ? `Auto-Triar classificou ${totalMoved} ${totalMoved === 1 ? 'item' : 'itens'} (${parts.join(' • ')}).`
-          : 'Auto-Triar não encontrou novas correspondências automáticas.';
-
-        const notes = [];
-        if (summary.overflowTop3 > 0) {
-          notes.push(`${summary.overflowTop3} ${summary.overflowTop3 === 1 ? 'item excedeu' : 'itens excederam'} o limite de 3 no Top 3 e permaneceu na Descarga Mental`);
-        }
-        if (summary.manualReview > 0) {
-          notes.push(`${summary.manualReview} ${summary.manualReview === 1 ? 'item ficou' : 'itens ficaram'} para revisão manual ou escolha do Top 3`);
-        }
-        if (notes.length > 0) {
-          msg += ` Aviso: ${notes.join('; ')}.`;
-        }
-
-        textEl.textContent = msg;
-        banner.classList.remove('hidden');
-      }
-
-      // Executa Auto-Triar sobre os itens pendentes da Descarga Mental
-      function runAutoTriage() {
-        const pendingDump = state.tasks.filter(t => t.bucket === 'dump' && !t.completed);
-        if (pendingDump.length === 0) {
-          showToast('Não há itens pendentes na Descarga Mental para pré-classificar.', 'warning');
-          return;
-        }
-
-        const summary = {
-          movedQuick: 0,
-          movedDelegate: 0,
-          movedParking: 0,
-          movedTop3: 0,
-          overflowTop3: 0,
-          manualReview: 0
+    function saveState() {
+      try {
+        const toSave = {
+          dateLabel: state.dateLabel,
+          tasks: state.tasks,
+          completedCount: state.completedCount,
+          focusMode: state.focusMode,
+          activeTaskId: state.activeTaskId,
+          microSteps: state.microSteps,
+          newMicroStepByTask: state.newMicroStepByTask,
+          timerSeconds: state.timerSeconds,
+          lastAutoTriagemSummary: state.lastAutoTriagemSummary,
         };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+      } catch {}
+    }
 
-        pendingDump.forEach(task => {
-          const parsed = parsePrefixInput(task.text);
-          if (parsed.hadPrefix) {
-            task.text = parsed.text;
-            if (parsed.bucket === 'top3') {
-              if (getActiveTop3Count() < 3) {
-                task.bucket = 'top3';
-                summary.movedTop3++;
-              } else {
-                summary.overflowTop3++;
-              }
-              return;
-            }
-            task.bucket = parsed.bucket;
-            if (parsed.bucket === 'quick') summary.movedQuick++;
-            if (parsed.bucket === 'delegate') summary.movedDelegate++;
-            if (parsed.bucket === 'parking') summary.movedParking++;
-            return;
+    function showToast(msg) {
+      state.toastMessage = msg;
+      render();
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => {
+        state.toastMessage = '';
+        render();
+      }, 2600);
+    }
+
+    function parsePrefixAndText(rawText) {
+      const trimmed = rawText.trim();
+      const lower = trimmed.toLowerCase();
+      for (const rule of PREFIX_RULES) {
+        for (const p of rule.prefixes) {
+          if (lower.startsWith(p)) {
+            const cleanText = trimmed.slice(p.length).trim();
+            return {
+              bucket: rule.bucket,
+              text: cleanText || trimmed,
+              matchedPrefix: p,
+            };
           }
-
-          const keywordBucket = classifyByKeywords(task.text);
-          if (keywordBucket) {
-            task.bucket = keywordBucket;
-            if (keywordBucket === 'quick') summary.movedQuick++;
-            if (keywordBucket === 'delegate') summary.movedDelegate++;
-            if (keywordBucket === 'parking') summary.movedParking++;
-          } else {
-            summary.manualReview++;
-          }
-        });
-
-        saveState();
-        renderAll();
-        renderTriageSummary(summary);
-        showToast('Pré-classificação concluída! Ajuste qualquer item se precisar.', 'success');
-      }
-
-      // Adiciona nova tarefa aplicando prefixos rápidos se houver
-      function addTask(text) {
-        const parsed = parsePrefixInput(text);
-        if (!parsed.text) return;
-
-        let targetBucket = parsed.bucket;
-        let overflowMsg = false;
-
-        if (targetBucket === 'top3' && getActiveTop3Count() >= 3) {
-          targetBucket = 'dump';
-          overflowMsg = true;
         }
+      }
+      return { bucket: 'inbox', text: trimmed, matchedPrefix: null };
+    }
 
-        state.tasks.unshift({
-          id: generateId(),
-          text: parsed.text,
-          bucket: targetBucket,
-          completed: false,
-          microsteps: [],
-          createdAt: Date.now()
-        });
+    function detectKeywordBucket(text) {
+      const normalized = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}\s:.-]+/gu, ' ')} `;
+      for (const rule of KEYWORD_RULES) {
+        for (const word of rule.words) {
+          if (normalized.includes(word)) {
+            return rule.bucket;
+          }
+        }
+      }
+      return null;
+    }
 
-        saveState();
-        renderAll();
+    function addTaskFromInput() {
+      const val = (state.inputText || '').trim();
+      if (!val) return;
+      const parsed = parsePrefixAndText(val);
+      let targetBucket = parsed.bucket;
 
-        if (overflowMsg) {
-          showToast('Top 3 já está cheio (3/3). Item enviado para Descarga Mental.', 'warning');
-        } else if (parsed.hadPrefix) {
-          const labels = {
-            top3: 'Top 3 do Dia',
-            quick: 'Lote Rápido (< 5 min)',
-            delegate: 'Delegar / Cobrar',
-            parking: 'Estacionamento'
-          };
-          showToast(`Enviado direto para ${labels[targetBucket]}.`, 'success');
+      if (targetBucket === 'top3') {
+        const currentTopCount = state.tasks.filter(t => t.bucket === 'top3').length;
+        if (currentTopCount >= MAX_TOP_TASKS) {
+          targetBucket = 'inbox';
+          showToast(`Top do Dia já tem ${MAX_TOP_TASKS} itens! Enviado para Descarga Mental.`);
         }
       }
 
-      // Conta quantas tarefas ABERTAS existem no Top 3
-      function getActiveTop3Count() {
-        return state.tasks.filter(t => t.bucket === 'top3' && !t.completed).length;
+      state.tasks.unshift({
+        id: 't_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        text: parsed.text,
+        bucket: targetBucket,
+        previousBucket: targetBucket === 'focus' ? 'top3' : null,
+        manualOverride: Boolean(parsed.matchedPrefix),
+        createdAt: Date.now(),
+      });
+      state.inputText = '';
+      saveState();
+      render();
+      const inputEl = document.getElementById('captureInput');
+      if (inputEl) inputEl.focus();
+    }
+
+    function runAutoTriage() {
+      const inboxTasks = state.tasks.filter(t => t.bucket === 'inbox');
+      if (inboxTasks.length === 0) {
+        showToast('Não há itens soltos na Descarga Mental para auto-triar.');
+        return;
       }
 
-      // Move tarefa entre colunas respeitando a trava rígida de 3 itens no Top 3
-      function moveTask(taskId, targetBucket) {
-        const task = state.tasks.find(t => t.id === taskId);
-        if (!task || task.bucket === targetBucket) return;
+      let movedLote = 0;
+      let movedCobrar = 0;
+      let movedEstacionar = 0;
+      let keptInbox = 0;
 
-        if (targetBucket === 'top3' && !task.completed) {
-          const currentTop3 = getActiveTop3Count();
-          if (currentTop3 >= 3) {
-            showToast('Trava de Foco: O Top 3 já tem 3 tarefas ativas! Conclua ou mova uma antes.', 'warning');
-            const top3Section = document.querySelector('[data-bucket="top3"]');
-            top3Section.classList.add('dopamine-pop');
-            setTimeout(() => top3Section.classList.remove('dopamine-pop'), 350);
-            return;
-          }
+      for (const task of state.tasks) {
+        if (task.bucket !== 'inbox') continue;
+        const detected = detectKeywordBucket(task.text);
+        if (detected === 'lote') {
+          task.bucket = 'lote';
+          task.manualOverride = false;
+          movedLote++;
+        } else if (detected === 'cobrar') {
+          task.bucket = 'cobrar';
+          task.manualOverride = false;
+          movedCobrar++;
+        } else if (detected === 'estacionar') {
+          task.bucket = 'estacionar';
+          task.manualOverride = false;
+          movedEstacionar++;
+        } else {
+          keptInbox++;
         }
-
-        task.bucket = targetBucket;
-        saveState();
-        renderAll();
       }
 
-      // Alterna conclusão da tarefa com feedback dopaminérgico
-      function toggleTaskComplete(taskId) {
-        const task = state.tasks.find(t => t.id === taskId);
-        if (!task) return;
+      const totalMoved = movedLote + movedCobrar + movedEstacionar;
+      state.lastAutoTriagemSummary =
+        `Auto-Triar: ${totalMoved} classificados (${movedLote} Lote Rápido, ${movedCobrar} Cobrar/Delegar, ${movedEstacionar} Estacionar) • ${keptInbox} mantidos na entrada para escolher o Top (até ${MAX_TOP_TASKS}).`;
 
-        // Se estava concluída no Top 3 e o usuário reabrir, checa limite
-        if (task.completed && task.bucket === 'top3' && getActiveTop3Count() >= 3) {
-          showToast('O Top 3 já está cheio (3/3). Mova a tarefa para reabri-la.', 'warning');
+      saveState();
+      render();
+      showToast(totalMoved > 0 ? `${totalMoved} itens pré-classificados! Revise e ajuste se quiser.` : 'Nenhuma palavra-chave automática encontrada nos itens soltos.');
+    }
+
+    function moveTask(taskId, targetBucket) {
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+
+      if (targetBucket === 'top3' && task.bucket !== 'top3') {
+        const topCount = state.tasks.filter(t => t.bucket === 'top3').length;
+        if (topCount >= MAX_TOP_TASKS) {
+          showToast(`Limite de ${MAX_TOP_TASKS} itens no Top do Dia atingido!`);
           return;
         }
-
-        task.completed = !task.completed;
-        saveState();
-        renderAll();
-
-        if (task.completed) {
-          dopamineBadgeEl.classList.remove('dopamine-pop');
-          void dopamineBadgeEl.offsetWidth;
-          dopamineBadgeEl.classList.add('dopamine-pop');
-          showToast('Tarefa riscada! +1 concluída hoje.', 'success');
-        }
       }
 
-      // Exclui tarefa
-      function deleteTask(taskId) {
-        state.tasks = state.tasks.filter(t => t.id !== taskId);
-        if (state.activeFocusTaskId === taskId) {
-          state.activeFocusTaskId = null;
-        }
-        saveState();
-        renderAll();
+      if (targetBucket === 'focus') {
+        startFocusOnTask(taskId);
+        return;
       }
 
-      // Cria o card HTML de cada tarefa
-      function createTaskCard(task) {
-        const card = document.createElement('div');
-        card.draggable = true;
-        card.dataset.taskId = task.id;
-        card.className = `group border rounded-xl p-3 transition-all cursor-grab active:cursor-grabbing ${
-          task.completed
-            ? 'bg-slate-50/80 border-slate-200 opacity-75'
-            : task.bucket === 'top3'
-            ? 'bg-navy-50/60 border-navy-200 hover:border-navy-900 shadow-2xs'
-            : 'bg-white border-slate-200 hover:border-slate-400 shadow-2xs'
-        }`;
-
-        // Eventos de Drag & Drop
-        card.addEventListener('dragstart', (e) => {
-          draggedTaskId = task.id;
-          card.classList.add('opacity-50');
-          e.dataTransfer.effectAllowed = 'move';
-        });
-        card.addEventListener('dragend', () => {
-          draggedTaskId = null;
-          card.classList.remove('opacity-50');
-          document.querySelectorAll('.drop-zone').forEach(z => z.classList.remove('drop-zone-active'));
-        });
-
-        // Linha superior: Checkbox + Texto + Botão Focar/Excluir
-        const topRow = document.createElement('div');
-        topRow.className = 'flex items-start gap-2.5';
-
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.checked = task.completed;
-        checkbox.ariaLabel = 'Marcar tarefa como concluída';
-        checkbox.className = 'mt-0.5 h-5 w-5 rounded-md border-slate-300 text-emerald-600 focus:ring-navy-900 cursor-pointer shrink-0';
-        checkbox.addEventListener('change', () => toggleTaskComplete(task.id));
-
-        const textSpan = document.createElement('span');
-        textSpan.textContent = task.text;
-        textSpan.className = `flex-1 text-sm font-medium leading-snug break-words ${
-          task.completed ? 'task-done-text' : 'text-slate-800'
-        }`;
-
-        const actionsRight = document.createElement('div');
-        actionsRight.className = 'flex items-center gap-1 shrink-0';
-
-        // Botão de Foco direto na tarefa (se não estiver concluída)
-        if (!task.completed) {
-          const focusBtn = document.createElement('button');
-          focusBtn.type = 'button';
-          focusBtn.title = 'Abrir no Modo Foco Único';
-          focusBtn.textContent = 'Focar';
-          focusBtn.className = 'px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold transition';
-          focusBtn.addEventListener('click', () => openFocusModal(task.id));
-          actionsRight.appendChild(focusBtn);
-        }
-
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.title = 'Remover tarefa';
-        delBtn.innerHTML = '&times;';
-        delBtn.className = 'w-6 h-6 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 font-bold text-base leading-none transition';
-        delBtn.addEventListener('click', () => deleteTask(task.id));
-        actionsRight.appendChild(delBtn);
-
-        topRow.appendChild(checkbox);
-        topRow.appendChild(textSpan);
-        topRow.appendChild(actionsRight);
-        card.appendChild(topRow);
-
-        // Indicador de micropassos, se existirem
-        if (task.microsteps && task.microsteps.length > 0) {
-          const doneSteps = task.microsteps.filter(s => s.done).length;
-          const stepBadge = document.createElement('div');
-          stepBadge.className = 'mt-2 ml-7 text-[11px] font-mono font-semibold text-navy-700';
-          stepBadge.textContent = `Micropassos: ${doneSteps}/${task.microsteps.length}`;
-          card.appendChild(stepBadge);
-        }
-
-        // Botões rápidos de triagem (1 clique para mover entre blocos sem precisar arrastar)
-        if (!task.completed) {
-          const moveBar = document.createElement('div');
-          moveBar.className = 'mt-2.5 ml-7 flex flex-wrap items-center gap-1';
-
-          const destinations = [
-            { key: 'top3', label: 'Top 3', style: 'bg-navy-900 text-white hover:bg-navy-700' },
-            { key: 'quick', label: '<5m', style: 'bg-slate-100 text-slate-700 hover:bg-slate-200' },
-            { key: 'delegate', label: 'Cobrar', style: 'bg-slate-100 text-slate-700 hover:bg-slate-200' },
-            { key: 'parking', label: 'Estacionar', style: 'bg-slate-100 text-slate-600 hover:bg-slate-200' },
-            { key: 'dump', label: 'Entrada', style: 'bg-slate-50 text-slate-500 hover:bg-slate-200' },
-          ];
-
-          destinations.forEach(dest => {
-            if (dest.key === task.bucket) return;
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.textContent = `→ ${dest.label}`;
-            btn.className = `px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${dest.style}`;
-            btn.addEventListener('click', () => moveTask(task.id, dest.key));
-            moveBar.appendChild(btn);
-          });
-
-          card.appendChild(moveBar);
-        }
-
-        return card;
+      task.bucket = targetBucket;
+      if (targetBucket !== 'focus') {
+        task.previousBucket = null;
       }
-
-      // Renderiza todas as listas e contadores
-      function renderAll() {
-        const buckets = ['dump', 'top3', 'quick', 'delegate', 'parking'];
-
-        buckets.forEach(bucket => {
-          const listEl = document.getElementById(`list-${bucket}`);
-          listEl.innerHTML = '';
-
-          // Ordena: não concluídas primeiro, concluídas embaixo
-          const items = state.tasks
-            .filter(t => t.bucket === bucket)
-            .sort((a, b) => Number(a.completed) - Number(b.completed));
-
-          if (items.length === 0) {
-            const empty = document.createElement('div');
-            empty.className = 'h-24 border border-dashed border-slate-200 rounded-xl flex items-center justify-center text-xs text-slate-400 text-center px-4';
-            empty.textContent = bucket === 'dump'
-              ? 'Nenhuma tarefa solta. Digite acima para capturar.'
-              : 'Arraste itens para cá ou use os botões "→".';
-            listEl.appendChild(empty);
-          } else {
-            items.forEach(task => listEl.appendChild(createTaskCard(task)));
-          }
-        });
-
-        // Atualiza contadores
-        document.getElementById('count-dump').textContent = state.tasks.filter(t => t.bucket === 'dump' && !t.completed).length;
-        document.getElementById('count-quick').textContent = state.tasks.filter(t => t.bucket === 'quick' && !t.completed).length;
-        document.getElementById('count-delegate').textContent = state.tasks.filter(t => t.bucket === 'delegate' && !t.completed).length;
-        document.getElementById('count-parking').textContent = state.tasks.filter(t => t.bucket === 'parking' && !t.completed).length;
-
-        // Atualiza Badge Top 3 e Banner de Trava
-        const activeTop3 = getActiveTop3Count();
-        const badgeTop3 = document.getElementById('badge-top3');
-        const lockBanner = document.getElementById('top3-lock-banner');
-        badgeTop3.textContent = `${activeTop3}/3`;
-
-        if (activeTop3 >= 3) {
-          badgeTop3.className = 'px-2.5 py-1 rounded-lg bg-rose-500 text-white font-mono text-xs font-extrabold shrink-0';
-          lockBanner.classList.remove('hidden');
-        } else {
-          badgeTop3.className = 'px-2.5 py-1 rounded-lg bg-amber-500 text-navy-950 font-mono text-xs font-extrabold shrink-0';
-          lockBanner.classList.add('hidden');
-        }
-
-        // Contador global de Dopamina (tarefas riscadas)
-        const totalCompleted = state.tasks.filter(t => t.completed).length;
-        completedCountEl.textContent = totalCompleted;
-
-        // Se o Modo Foco estiver aberto, atualiza também
-        if (!document.getElementById('focus-modal').classList.contains('hidden')) {
-          renderFocusModalContent();
-        }
+      task.manualOverride = true;
+      if (state.activeTaskId === taskId && targetBucket === 'estacionar') {
+        state.activeTaskId = null;
       }
+      saveState();
+      render();
+    }
 
-      // Configura zonas de Drag & Drop nas 5 colunas
-      function setupDropZones() {
-        document.querySelectorAll('.drop-zone').forEach(zone => {
-          zone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            zone.classList.add('drop-zone-active');
-          });
-          zone.addEventListener('dragleave', (e) => {
-            if (!zone.contains(e.relatedTarget)) {
-              zone.classList.remove('drop-zone-active');
-            }
-          });
-          zone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            zone.classList.remove('drop-zone-active');
-            const targetBucket = zone.dataset.bucket;
-            if (draggedTaskId && targetBucket) {
-              moveTask(draggedTaskId, targetBucket);
-            }
-          });
-        });
+    function returnTaskFromFocus(taskId) {
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      const dest = task.previousBucket && task.previousBucket !== 'focus' ? task.previousBucket : 'top3';
+      if (dest === 'top3' && state.tasks.filter(t => t.bucket === 'top3').length >= MAX_TOP_TASKS) {
+        task.bucket = 'inbox';
+      } else {
+        task.bucket = dest;
       }
-
-      // ==========================================
-      // MODO FOCO ÚNICO + TIMER 25 MIN + MICROPASSOS
-      // ==========================================
-      const focusModal = document.getElementById('focus-modal');
-      const focusSelector = document.getElementById('focus-task-selector');
-      const focusActiveTitle = document.getElementById('focus-active-title');
-      const microstepList = document.getElementById('microstep-list');
-      const microstepCounter = document.getElementById('microstep-counter');
-      const timerDisplay = document.getElementById('timer-display');
-
-      function openFocusModal(preferredTaskId = null) {
-        const openTasks = state.tasks.filter(t => !t.completed);
-        if (openTasks.length === 0) {
-          showToast('Adicione pelo menos uma tarefa antes de entrar no Modo Foco.', 'warning');
-          brainDumpInput.focus();
-          return;
-        }
-
-        if (preferredTaskId) {
-          state.activeFocusTaskId = preferredTaskId;
-        } else if (!state.activeFocusTaskId || !openTasks.some(t => t.id === state.activeFocusTaskId)) {
-          // Prioriza primeira tarefa do Top 3, senão primeira aberta
-          const firstTop3 = openTasks.find(t => t.bucket === 'top3');
-          state.activeFocusTaskId = firstTop3 ? firstTop3.id : openTasks[0].id;
-        }
-
-        saveState();
-        focusModal.classList.remove('hidden');
-        focusModal.classList.add('flex');
-        renderFocusModalContent();
+      task.previousBucket = null;
+      if (state.activeTaskId === taskId) {
+        const nextFocus = state.tasks.find(t => t.bucket === 'focus');
+        state.activeTaskId = nextFocus ? nextFocus.id : null;
       }
+      saveState();
+      render();
+    }
 
-      function closeFocusModal() {
-        focusModal.classList.add('hidden');
-        focusModal.classList.remove('flex');
+    function completeTask(taskId) {
+      const exists = state.tasks.some(t => t.id === taskId);
+      if (!exists) return;
+      state.tasks = state.tasks.filter(t => t.id !== taskId);
+      state.completedCount += 1;
+      delete state.microSteps[taskId];
+      delete state.newMicroStepByTask[taskId];
+      if (state.activeTaskId === taskId) {
+        const nextFocus = state.tasks.find(t => t.bucket === 'focus');
+        const nextTop = state.tasks.find(t => t.bucket === 'top3') || state.tasks[0] || null;
+        state.activeTaskId = nextFocus ? nextFocus.id : (nextTop ? nextTop.id : null);
       }
+      saveState();
+      render();
+      showToast('Tarefa concluída! Risque na folha física se estiver anotada.');
+    }
 
-      function renderFocusModalContent() {
-        const openTasks = state.tasks.filter(t => !t.completed);
-        focusSelector.innerHTML = '';
-
-        if (openTasks.length === 0) {
-          closeFocusModal();
-          return;
-        }
-
-        // Ordena Top 3 primeiro no seletor
-        const sorted = [...openTasks].sort((a, b) => (a.bucket === 'top3' ? -1 : 1));
-        sorted.forEach(t => {
-          const opt = document.createElement('option');
-          opt.value = t.id;
-          const prefix = t.bucket === 'top3' ? '[TOP 3] ' : '';
-          opt.textContent = prefix + (t.text.length > 42 ? t.text.slice(0, 42) + '...' : t.text);
-          if (t.id === state.activeFocusTaskId) opt.selected = true;
-          focusSelector.appendChild(opt);
-        });
-
-        const currentTask = openTasks.find(t => t.id === state.activeFocusTaskId) || sorted[0];
-        state.activeFocusTaskId = currentTask.id;
-        focusActiveTitle.textContent = currentTask.text;
-
-        // Renderiza micropassos
-        microstepList.innerHTML = '';
-        const steps = currentTask.microsteps || [];
-        const doneSteps = steps.filter(s => s.done).length;
-        microstepCounter.textContent = `${doneSteps}/${steps.length} passos`;
-
-        if (steps.length === 0) {
-          const hint = document.createElement('li');
-          hint.className = 'text-xs text-slate-400 italic py-2';
-          hint.textContent = 'Trava para começar? Escreva acima o menor passo físico possível (ex.: "Abrir arquivo X").';
-          microstepList.appendChild(hint);
-        } else {
-          steps.forEach((step, idx) => {
-            const li = document.createElement('li');
-            li.className = 'flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2';
-
-            const left = document.createElement('label');
-            left.className = 'flex items-center gap-2.5 flex-1 cursor-pointer';
-
-            const cb = document.createElement('input');
-            cb.type = 'checkbox';
-            cb.checked = step.done;
-            cb.className = 'h-4 w-4 rounded border-slate-300 text-emerald-600';
-            cb.addEventListener('change', () => {
-              step.done = !step.done;
-              saveState();
-              renderFocusModalContent();
-              renderAll();
-            });
-
-            const span = document.createElement('span');
-            span.textContent = step.text;
-            span.className = `text-sm ${step.done ? 'line-through text-slate-400' : 'text-slate-800 font-medium'}`;
-
-            left.appendChild(cb);
-            left.appendChild(span);
-
-            const rm = document.createElement('button');
-            rm.type = 'button';
-            rm.innerHTML = '&times;';
-            rm.className = 'text-slate-400 hover:text-rose-600 font-bold px-1.5';
-            rm.addEventListener('click', () => {
-              currentTask.microsteps.splice(idx, 1);
-              saveState();
-              renderFocusModalContent();
-              renderAll();
-            });
-
-            li.appendChild(left);
-            li.appendChild(rm);
-            microstepList.appendChild(li);
-          });
-        }
+    function deleteTask(taskId) {
+      state.tasks = state.tasks.filter(t => t.id !== taskId);
+      delete state.microSteps[taskId];
+      delete state.newMicroStepByTask[taskId];
+      if (state.activeTaskId === taskId) {
+        state.activeTaskId = null;
       }
+      saveState();
+      render();
+    }
 
-      focusSelector.addEventListener('change', (e) => {
-        state.activeFocusTaskId = e.target.value;
-        saveState();
-        renderFocusModalContent();
+    function startFocusOnTask(taskId) {
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+
+      if (task.bucket !== 'focus') {
+        task.previousBucket = task.bucket;
+        task.bucket = 'focus';
+      }
+      state.activeTaskId = taskId;
+
+      if (!state.microSteps[taskId] || state.microSteps[taskId].length === 0) {
+        state.microSteps[taskId] = [
+          { id: 'ms_1', text: 'Abrir o material / arquivo / aba necessária (2 min)', done: false },
+          { id: 'ms_2', text: 'Executar o primeiro bloco concreto sem alternar de janela', done: false },
+        ];
+      }
+      saveState();
+      render();
+      showToast('Movida para a Tabela Foco! Desmembre as subetapas abaixo.');
+    }
+
+    function addMicroStep(taskId, fromInlineBox = false) {
+      const txt = fromInlineBox
+        ? (state.newMicroStepByTask[taskId] || '').trim()
+        : (state.newMicroStep || '').trim();
+      if (!txt || !taskId) return;
+      if (!state.microSteps[taskId]) state.microSteps[taskId] = [];
+      state.microSteps[taskId].push({
+        id: 'ms_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+        text: txt,
+        done: false,
       });
-
-      document.getElementById('microstep-form').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const input = document.getElementById('microstep-input');
-        const val = input.value.trim();
-        if (!val) return;
-
-        const task = state.tasks.find(t => t.id === state.activeFocusTaskId);
-        if (task) {
-          if (!task.microsteps) task.microsteps = [];
-          task.microsteps.push({ text: val, done: false });
-          input.value = '';
-          saveState();
-          renderFocusModalContent();
-          renderAll();
-        }
-      });
-
-      document.getElementById('focus-complete-btn').addEventListener('click', () => {
-        if (!state.activeFocusTaskId) return;
-        const completedId = state.activeFocusTaskId;
-        toggleTaskComplete(completedId);
-        const nextOpen = state.tasks.find(t => !t.completed && t.bucket === 'top3') || state.tasks.find(t => !t.completed);
-        if (nextOpen) {
-          state.activeFocusTaskId = nextOpen.id;
-          saveState();
-          renderFocusModalContent();
-        } else {
-          closeFocusModal();
-          showToast('Sensacional! Você zerou todas as tarefas ativas!', 'success');
-        }
-      });
-
-      document.getElementById('focus-park-btn').addEventListener('click', () => {
-        if (!state.activeFocusTaskId) return;
-        moveTask(state.activeFocusTaskId, 'parking');
-        showToast('Tarefa movida para o Estacionamento.');
-        const nextOpen = state.tasks.find(t => !t.completed);
-        if (nextOpen) {
-          state.activeFocusTaskId = nextOpen.id;
-          renderFocusModalContent();
-        } else {
-          closeFocusModal();
-        }
-      });
-
-      // Timer Pomodoro 25 min
-      function updateTimerUI() {
-        const mins = Math.floor(timerSeconds / 60).toString().padStart(2, '0');
-        const secs = (timerSeconds % 60).toString().padStart(2, '0');
-        timerDisplay.textContent = `${mins}:${secs}`;
+      if (fromInlineBox) {
+        state.newMicroStepByTask[taskId] = '';
+      } else {
+        state.newMicroStep = '';
       }
+      saveState();
+      render();
+    }
 
-      document.getElementById('timer-start-btn').addEventListener('click', () => {
-        if (timerInterval) return;
+    function toggleMicroStep(taskId, stepId) {
+      const list = state.microSteps[taskId] || [];
+      const item = list.find(s => s.id === stepId);
+      if (item) {
+        item.done = !item.done;
+        saveState();
+        render();
+      }
+    }
+
+    function deleteMicroStep(taskId, stepId) {
+      if (!state.microSteps[taskId]) return;
+      state.microSteps[taskId] = state.microSteps[taskId].filter(s => s.id !== stepId);
+      saveState();
+      render();
+    }
+
+    function toggleTimer() {
+      state.timerRunning = !state.timerRunning;
+      if (state.timerRunning) {
+        clearInterval(timerInterval);
         timerInterval = setInterval(() => {
-          if (timerSeconds > 0) {
-            timerSeconds--;
-            updateTimerUI();
+          if (state.timerSeconds > 0) {
+            state.timerSeconds -= 1;
+            saveState();
+            render();
           } else {
+            state.timerRunning = false;
             clearInterval(timerInterval);
-            timerInterval = null;
-            showToast('Bloco de 25 minutos concluído! Respire ou risque a tarefa.', 'success');
+            saveState();
+            render();
+            showToast('Bloco de 25 min concluído! Faça uma pausa curta ou feche o ciclo.');
           }
         }, 1000);
-        showToast('Cronômetro iniciado: 25 minutos de foco único.');
+      } else {
+        clearInterval(timerInterval);
+      }
+      render();
+    }
+
+    function resetTimer() {
+      state.timerRunning = false;
+      clearInterval(timerInterval);
+      state.timerSeconds = 25 * 60;
+      saveState();
+      render();
+    }
+
+    function formatTimer(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function buildExportText() {
+      const byBucket = (b) => state.tasks.filter(t => t.bucket === b);
+      const fmtFocusList = (arr) => arr.length
+        ? arr.map(t => {
+            const steps = state.microSteps[t.id] || [];
+            const stepsStr = steps.length
+              ? '\n' + steps.map(s => `    [${s.done ? 'x' : ' '}] ${s.text}`).join('\n')
+              : '';
+            return `- ${t.text}${stepsStr}`;
+          }).join('\n')
+        : '- (nenhum)';
+      const fmtList = (arr) => arr.length ? arr.map(t => `- ${t.text}`).join('\n') : '- (nenhum)';
+
+      return [
+        `Faz minha triagem diária (${state.dateLabel})`,
+        `Concluídas hoje: ${state.completedCount}`,
+        '',
+        'TABELA FOCO (SUBETAPAS):',
+        fmtFocusList(byBucket('focus')),
+        '',
+        `TOP DO DIA (ATÉ ${MAX_TOP_TASKS}):`,
+        fmtList(byBucket('top3')),
+        '',
+        'LOTE RÁPIDO (< 5 MIN):',
+        fmtList(byBucket('lote')),
+        '',
+        'DELEGAR / COBRAR:',
+        fmtList(byBucket('cobrar')),
+        '',
+        'ESTACIONAMENTO:',
+        fmtList(byBucket('estacionar')),
+        '',
+        'DESCARGA MENTAL (SOLTOS):',
+        fmtList(byBucket('inbox')),
+      ].join('\n');
+    }
+
+    async function copyTextToClipboard(text, successMsg) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(successMsg);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(successMsg);
+      }
+    }
+
+    function exportForGemini() {
+      copyTextToClipboard(
+        buildExportText(),
+        'Exportado para o Gemini! Cole (Ctrl+V) no seu chat único do dia.'
+      );
+    }
+
+    function downloadSelfHtml() {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Painel_Diario_TDAH.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Arquivo Painel_Diario_TDAH.html baixado!');
+    }
+
+    function startNewDay() {
+      if (!confirm('Iniciar um novo dia? Isso limpa as listas atuais e zera o contador de concluídas.')) return;
+      state.dateLabel = new Date().toLocaleDateString('pt-BR', {
+        weekday: 'long',
+        day: '2-digit',
+        month: 'long',
       });
+      state.tasks = [];
+      state.completedCount = 0;
+      state.activeTaskId = null;
+      state.microSteps = {};
+      state.newMicroStepByTask = {};
+      state.lastAutoTriagemSummary = '';
+      resetTimer();
+      saveState();
+      render();
+      showToast('Novo dia iniciado!');
+    }
 
-      document.getElementById('timer-pause-btn').addEventListener('click', () => {
-        if (timerInterval) {
-          clearInterval(timerInterval);
-          timerInterval = null;
-          showToast('Cronômetro pausado.');
-        }
-      });
+    function renderFocusTableSection() {
+      const meta = BUCKET_META.focus;
+      const focusTasks = state.tasks.filter(t => t.bucket === 'focus');
 
-      document.getElementById('timer-reset-btn').addEventListener('click', () => {
-        if (timerInterval) {
-          clearInterval(timerInterval);
-          timerInterval = null;
-        }
-        timerSeconds = 25 * 60;
-        updateTimerUI();
-      });
+      return `
+        <section
+          ondragover="event.preventDefault()"
+          ondrop="window.__onDrop('focus')"
+          class="bg-white rounded-2xl border-2 ${meta.borderClass} p-4 sm:p-5 shadow-sm space-y-4"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-amber-200">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
+                <h2 class="text-sm sm:text-base font-extrabold tracking-wide text-navy-950">${meta.title}</h2>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">${meta.subtitle}</p>
+            </div>
+            <span class="font-mono text-xs px-3 py-1 rounded-full ${meta.badgeClass}">${focusTasks.length} em foco</span>
+          </div>
 
-      // ==========================================
-      // EXPORTAR PARA O GEMINI + DOWNLOAD OFFLINE
-      // ==========================================
-      function buildGeminiPrompt() {
-        const formatList = (bucket) => {
-          const items = state.tasks.filter(t => t.bucket === bucket);
-          if (items.length === 0) return '- (vazio)';
-          return items
-            .map(t => `- [${t.completed ? 'x' : ' '}] ${t.text}`)
-            .join('\n');
-        };
+          ${
+            focusTasks.length > 0
+              ? `
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse">
+                    <thead>
+                      <tr class="border-b border-slate-200 text-[11px] font-mono uppercase text-slate-500">
+                        <th class="py-2 pr-3 w-1/3">Atividade em Foco</th>
+                        <th class="py-2 px-3">Subetapas / Passo a Passo</th>
+                        <th class="py-2 pl-3 text-right whitespace-nowrap">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 align-top">
+                      ${focusTasks.map(task => {
+                        const steps = state.microSteps[task.id] || [];
+                        const doneCount = steps.filter(s => s.done).length;
+                        const inlineVal = state.newMicroStepByTask[task.id] || '';
+                        const isSelected = state.activeTaskId === task.id;
 
-        return [
-          'Faz minha triagem diária com base no meu painel atual:',
-          '',
-          '### 1. TOP 3 DO DIA (INADIÁVEIS)',
-          formatList('top3'),
-          '',
-          '### 2. DESCARGA MENTAL (ITENS SOLTOS PARA TRIAR)',
-          formatList('dump'),
-          '',
-          '### 3. LOTE RÁPIDO (< 5 MIN)',
-          formatList('quick'),
-          '',
-          '### 4. DELEGAR / COBRAR',
-          formatList('delegate'),
-          '',
-          '### 5. ESTACIONAMENTO',
-          formatList('parking'),
-          '',
-          'Organize o que está na Descarga Mental, valide meu Top 3 e quebre em micropassos apenas a primeira tarefa para começarmos agora.'
-        ].join('\n');
+                        return `
+                          <tr
+                            draggable="true"
+                            ondragstart="window.__onDragStart('${task.id}')"
+                            class="${isSelected ? 'bg-amber-50/60' : 'hover:bg-slate-50/70'}"
+                          >
+                            <td class="py-3.5 pr-3">
+                              <div class="flex items-start gap-2.5">
+                                <button
+                                  type="button"
+                                  onclick="window.__completeTask('${task.id}')"
+                                  title="Concluir atividade"
+                                  class="mt-0.5 w-5 h-5 rounded-md border-2 border-slate-300 hover:border-emerald-600 hover:bg-emerald-50 flex items-center justify-center shrink-0 transition"
+                                >
+                                  <span class="text-xs font-bold text-emerald-700">✓</span>
+                                </button>
+                                <div>
+                                  <p class="text-sm font-bold text-slate-900 leading-snug">${escapeHtml(task.text)}</p>
+                                  <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                    <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-navy-50 text-navy-900 font-semibold">
+                                      Subetapas: ${doneCount}/${steps.length}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onclick="state.activeTaskId='${task.id}'; state.focusMode=true; saveState(); render();"
+                                      class="text-[11px] font-semibold text-amber-800 hover:underline"
+                                    >
+                                      Abrir Timer 25m →
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+
+                            <td class="py-3.5 px-3">
+                              <div class="space-y-1.5">
+                                ${steps.map((st, idx) => `
+                                  <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                                    <label class="flex items-center gap-2 text-xs sm:text-sm cursor-pointer flex-1 min-w-0">
+                                      <input
+                                        type="checkbox"
+                                        ${st.done ? 'checked' : ''}
+                                        onchange="window.__toggleMicroStep('${task.id}', '${st.id}')"
+                                        class="w-4 h-4 accent-navy-900 shrink-0"
+                                      />
+                                      <span class="font-mono text-[11px] text-slate-400 shrink-0">${idx + 1}.</span>
+                                      <span class="${st.done ? 'line-through text-slate-400' : 'text-slate-800 font-medium'} break-words">${escapeHtml(st.text)}</span>
+                                    </label>
+                                    <button
+                                      type="button"
+                                      onclick="window.__deleteMicroStep('${task.id}', '${st.id}')"
+                                      title="Remover subetapa"
+                                      class="text-slate-400 hover:text-rose-600 text-xs px-1"
+                                    >✕</button>
+                                  </div>
+                                `).join('')}
+
+                                <div class="flex gap-1.5 pt-1">
+                                  <input
+                                    type="text"
+                                    value="${escapeAttr(inlineVal)}"
+                                    oninput="state.newMicroStepByTask['${task.id}'] = this.value; saveState();"
+                                    onkeydown="if(event.key==='Enter'){window.__addMicroStep('${task.id}', true);}"
+                                    placeholder="Nova subetapa / passo (Enter)..."
+                                    class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-navy-900 bg-white"
+                                  />
+                                  <button
+                                    type="button"
+                                    onclick="window.__addMicroStep('${task.id}', true)"
+                                    class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold whitespace-nowrap transition"
+                                  >
+                                    + Subetapa
+                                  </button>
+                                </div>
+                              </div>
+                            </td>
+
+                            <td class="py-3.5 pl-3 text-right whitespace-nowrap">
+                              <div class="inline-flex flex-col gap-1.5">
+                                <button
+                                  type="button"
+                                  onclick="window.__completeTask('${task.id}')"
+                                  class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+                                >
+                                  ✓ Concluir
+                                </button>
+                                <button
+                                  type="button"
+                                  onclick="window.__returnFromFocus('${task.id}')"
+                                  class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+                                >
+                                  Devolver
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        `;
+                      }).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              `
+              : `
+                <div class="rounded-xl border border-dashed border-amber-300 bg-amber-50/40 py-5 px-4 text-center text-xs text-slate-600">
+                  Clique em <strong>Focar</strong> em qualquer tarefa abaixo (ou arraste para cá) para mover para a <strong>Tabela Foco</strong> e desmembrar as subetapas passo a passo.
+                </div>
+              `
+          }
+        </section>
+      `;
+    }
+
+    function renderTaskCard(task, bucketKey) {
+      const isActive = state.activeTaskId === task.id;
+      const steps = state.microSteps[task.id] || [];
+      const doneSteps = steps.filter(s => s.done).length;
+      const moveButtons = [
+        { target: 'top3', label: '→ Top' },
+        { target: 'lote', label: '→ Lote' },
+        { target: 'cobrar', label: '→ Cobrar' },
+        { target: 'estacionar', label: '→ Estacionar' },
+      ].filter(b => b.target !== bucketKey);
+
+      return `
+        <div
+          draggable="true"
+          ondragstart="window.__onDragStart('${task.id}')"
+          class="group bg-white border ${isActive ? 'border-amber-500 ring-2 ring-amber-200' : 'border-slate-200'} rounded-xl p-3 shadow-sm hover:border-navy-700 transition"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <button
+              type="button"
+              onclick="window.__completeTask('${task.id}')"
+              title="Marcar como concluída"
+              class="mt-0.5 w-5 h-5 rounded-md border-2 border-slate-300 hover:border-emerald-600 hover:bg-emerald-50 flex items-center justify-center shrink-0 transition"
+            >
+              <span class="text-xs font-bold text-emerald-700 opacity-0 group-hover:opacity-100">✓</span>
+            </button>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-medium text-slate-900 break-words leading-snug">${escapeHtml(task.text)}</p>
+              <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                ${task.manualOverride ? '<span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">ajustado / prefixo</span>' : ''}
+                ${steps.length > 0 ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">Subetapas: ${doneSteps}/${steps.length}</span>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onclick="window.__startFocus('${task.id}')"
+                class="px-2 py-1 text-[11px] font-bold rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 transition"
+              >
+                Focar
+              </button>
+              <button
+                type="button"
+                onclick="window.__deleteTask('${task.id}')"
+                title="Excluir item"
+                class="px-1.5 py-1 text-xs text-slate-400 hover:text-rose-600 rounded-lg transition"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+          <div class="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap gap-1.5">
+            ${moveButtons.map(btn => `
+              <button
+                type="button"
+                onclick="window.__moveTask('${task.id}', '${btn.target}')"
+                class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-navy-900 hover:text-white text-slate-700 transition"
+              >
+                ${btn.label}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBucket(bucketKey) {
+      const meta = BUCKET_META[bucketKey];
+      const items = state.tasks.filter(t => t.bucket === bucketKey);
+      const counterLabel = bucketKey === 'top3' ? `${items.length}/${MAX_TOP_TASKS}` : `${items.length}`;
+
+      return `
+        <section
+          ondragover="event.preventDefault()"
+          ondrop="window.__onDrop('${bucketKey}')"
+          class="bg-white rounded-2xl border-2 ${meta.borderClass} p-4 shadow-sm flex flex-col"
+        >
+          <div class="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
+            <div>
+              <h2 class="text-sm font-extrabold tracking-wide text-navy-950">${meta.title}</h2>
+              <p class="text-xs text-slate-500 mt-0.5">${meta.subtitle}</p>
+            </div>
+            <span class="font-mono text-xs px-2.5 py-1 rounded-full ${meta.badgeClass}">${counterLabel}</span>
+          </div>
+
+          <div class="mt-3 space-y-2.5 flex-1 min-h-[110px]">
+            ${
+              items.length > 0
+                ? items.map(item => renderTaskCard(item, bucketKey)).join('')
+                : `<div class="h-full min-h-[100px] rounded-xl border border-dashed border-slate-200 flex items-center justify-center text-xs text-slate-400 px-3 text-center">
+                    Arraste itens para cá ou use os botões rápidos.
+                  </div>`
+            }
+          </div>
+        </section>
+      `;
+    }
+
+    function renderFocusView() {
+      const focusList = state.tasks.filter(t => t.bucket === 'focus');
+      const activeTask =
+        state.tasks.find(t => t.id === state.activeTaskId) ||
+        focusList[0] ||
+        state.tasks.find(t => t.bucket === 'top3') ||
+        state.tasks[0] ||
+        null;
+
+      if (activeTask && state.activeTaskId !== activeTask.id) {
+        state.activeTaskId = activeTask.id;
       }
 
-      document.getElementById('export-gemini-btn').addEventListener('click', () => {
-        const promptText = buildGeminiPrompt();
-        copyToClipboard(promptText, 'Painel copiado! Cole agora no seu Chat Único do Gemini (Ctrl+V).');
-      });
+      const steps = activeTask ? (state.microSteps[activeTask.id] || []) : [];
 
-      // Botões da barra de comandos rápidos
-      document.querySelectorAll('.cmd-copy-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const cmd = btn.getAttribute('data-copy-cmd');
-          copyToClipboard(cmd, `Comando "${cmd}" copiado!`);
-        });
-      });
+      return `
+        <div class="max-w-3xl mx-auto space-y-5">
+          <div class="bg-navy-900 text-white rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow">
+            <div>
+              <span class="text-[11px] font-mono uppercase tracking-wider px-2.5 py-1 rounded bg-amber-400 text-slate-950 font-bold">
+                MODO FOCO ÚNICO • 1 TAREFA POR VEZ
+              </span>
+              <h1 class="text-xl font-bold mt-2">${escapeHtml(state.dateLabel)}</h1>
+            </div>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                onclick="window.__toggleFocusMode(false)"
+                class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-semibold transition"
+              >
+                Voltar ao Painel Completo
+              </button>
+            </div>
+          </div>
 
-      // Baixar o próprio arquivo HTML standalone para salvar na Área de Trabalho
-      document.getElementById('download-html-btn').addEventListener('click', () => {
-        try {
-          const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-          const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = 'Painel_Diario_TDAH.html';
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
-          showToast('Arquivo "Painel_Diario_TDAH.html" baixado! Salve na Área de Trabalho.', 'success');
-        } catch (err) {
-          showToast('Use Ctrl+S no navegador para salvar esta página na Área de Trabalho.', 'warning');
-        }
-      });
+          ${
+            focusList.length > 1
+              ? `
+                <div class="flex flex-wrap gap-2">
+                  ${focusList.map(ft => `
+                    <button
+                      type="button"
+                      onclick="state.activeTaskId='${ft.id}'; saveState(); render();"
+                      class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${ft.id === (activeTask && activeTask.id) ? 'bg-amber-400 text-slate-950' : 'bg-white text-slate-700 border border-slate-200 hover:border-navy-900'}"
+                    >
+                      ${escapeHtml(ft.text)}
+                    </button>
+                  `).join('')}
+                </div>
+              `
+              : ''
+          }
 
-      // Modal customizado para "Novo Dia / Limpar"
-      const confirmModal = document.getElementById('confirm-modal');
-      document.getElementById('new-day-btn').addEventListener('click', () => {
-        document.getElementById('confirm-title').textContent = 'Iniciar Novo Dia ou Limpar Concluídos';
-        document.getElementById('confirm-message').textContent =
-          'Escolha se deseja remover apenas as tarefas já riscadas (concluídas) ou zerar todo o painel para começar um novo dia do zero.';
-        const secBtn = document.getElementById('confirm-secondary-btn');
-        secBtn.classList.remove('hidden');
-        confirmModal.classList.remove('hidden');
-        confirmModal.classList.add('flex');
-      });
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+              <div>
+                <p class="text-xs font-mono uppercase text-slate-400">Cronômetro de Foco</p>
+                <p class="text-4xl font-mono font-bold text-navy-950 mt-1">${formatTimer(state.timerSeconds)}</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  onclick="window.__toggleTimer()"
+                  class="px-4 py-2.5 rounded-xl font-bold text-sm ${state.timerRunning ? 'bg-amber-500 text-slate-950' : 'bg-navy-900 text-white hover:bg-navy-800'} transition"
+                >
+                  ${state.timerRunning ? 'Pausar' : 'Iniciar 25m'}
+                </button>
+                <button
+                  type="button"
+                  onclick="window.__resetTimer()"
+                  class="px-3.5 py-2.5 rounded-xl font-semibold text-sm bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                >
+                  Resetar
+                </button>
+              </div>
+            </div>
 
-      document.getElementById('confirm-cancel-btn').addEventListener('click', () => {
-        confirmModal.classList.add('hidden');
-        confirmModal.classList.remove('flex');
-      });
+            ${
+              activeTask
+                ? `
+                  <div class="space-y-4">
+                    <div>
+                      <span class="text-xs font-semibold uppercase tracking-wide text-amber-700">Tarefa Ativa Agora</span>
+                      <h2 class="text-2xl font-extrabold text-slate-900 mt-1">${escapeHtml(activeTask.text)}</h2>
+                    </div>
 
-      document.getElementById('confirm-secondary-btn').addEventListener('click', () => {
-        state.tasks = state.tasks.filter(t => !t.completed);
-        saveState();
-        renderAll();
-        confirmModal.classList.add('hidden');
-        confirmModal.classList.remove('flex');
-        showToast('Tarefas concluídas removidas!', 'success');
-      });
+                    <div class="space-y-2">
+                      <p class="text-xs font-mono uppercase text-slate-500">Subetapas / Micropassos</p>
+                      ${steps.map(st => `
+                        <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            ${st.done ? 'checked' : ''}
+                            onchange="window.__toggleMicroStep('${activeTask.id}', '${st.id}')"
+                            class="w-4 h-4 accent-navy-900"
+                          />
+                          <span class="text-sm ${st.done ? 'line-through text-slate-400' : 'text-slate-800 font-medium'}">${escapeHtml(st.text)}</span>
+                        </label>
+                      `).join('')}
+                    </div>
 
-      document.getElementById('confirm-ok-btn').addEventListener('click', () => {
-        state.tasks = [];
-        state.activeFocusTaskId = null;
-        saveState();
-        renderAll();
-        confirmModal.classList.add('hidden');
-        confirmModal.classList.remove('flex');
-        showToast('Painel zerado para um novo dia!', 'success');
-      });
+                    <div class="flex gap-2">
+                      <input
+                        id="microStepInput"
+                        type="text"
+                        value="${escapeAttr(state.newMicroStep || '')}"
+                        oninput="state.newMicroStep = this.value"
+                        onkeydown="if(event.key==='Enter'){window.__addMicroStep('${activeTask.id}');}"
+                        placeholder="Adicionar próxima subetapa..."
+                        class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-navy-900"
+                      />
+                      <button
+                        type="button"
+                        onclick="window.__addMicroStep('${activeTask.id}')"
+                        class="px-4 py-2.5 rounded-xl bg-navy-900 text-white text-sm font-semibold hover:bg-navy-800 transition"
+                      >
+                        + Passo
+                      </button>
+                    </div>
 
-      // Eventos principais
-      brainDumpForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        addTask(brainDumpInput.value);
-        brainDumpInput.value = '';
-        brainDumpInput.focus();
-      });
+                    <div class="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onclick="window.__completeTask('${activeTask.id}')"
+                        class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition"
+                      >
+                        ✓ Concluir Tarefa
+                      </button>
+                      <button
+                        type="button"
+                        onclick="window.__moveTask('${activeTask.id}', 'estacionar')"
+                        class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition"
+                      >
+                        Estacionar para depois
+                      </button>
+                    </div>
+                  </div>
+                `
+                : `
+                  <div class="py-8 text-center space-y-3">
+                    <p class="text-slate-600 font-medium">Nenhuma tarefa selecionada para foco no momento.</p>
+                    <button
+                      type="button"
+                      onclick="window.__toggleFocusMode(false)"
+                      class="px-4 py-2 rounded-xl bg-navy-900 text-white text-sm font-semibold"
+                    >
+                      Escolher uma tarefa no painel
+                    </button>
+                  </div>
+                `
+            }
+          </div>
+        </div>
+      `;
+    }
 
-      document.getElementById('open-focus-btn').addEventListener('click', () => openFocusModal());
-      document.getElementById('close-focus-btn').addEventListener('click', closeFocusModal);
-      document.getElementById('auto-triage-btn').addEventListener('click', runAutoTriage);
-      document.getElementById('dismiss-triage-summary-btn').addEventListener('click', () => {
-        renderTriageSummary(null);
-      });
+    function renderBoardView() {
+      return `
+        <div class="space-y-5">
+          <header class="bg-navy-900 text-white rounded-2xl p-5 sm:p-6 shadow-md space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <span class="text-[11px] font-mono font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-amber-400 text-slate-950">
+                  SISTEMA PAPEL + GEMINI
+                </span>
+                <span class="text-sm text-navy-100 capitalize">${escapeHtml(state.dateLabel)}</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-3 py-1.5 rounded-xl bg-white/10 text-xs font-mono font-semibold">
+                  ✓ Concluídas: ${state.completedCount}
+                </span>
+                <button
+                  type="button"
+                  onclick="window.__toggleFocusMode(true)"
+                  class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold transition"
+                >
+                  Modo Foco Único
+                </button>
+                <button
+                  type="button"
+                  onclick="window.__exportGemini()"
+                  class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-navy-950 text-xs sm:text-sm font-bold transition"
+                >
+                  Exportar p/ Gemini
+                </button>
+                <button
+                  type="button"
+                  onclick="window.__downloadHtml()"
+                  class="px-3.5 py-2 rounded-xl bg-navy-800 hover:bg-navy-700 border border-white/15 text-xs sm:text-sm font-semibold transition"
+                >
+                  Baixar App (.html)
+                </button>
+                <button
+                  type="button"
+                  onclick="window.__newDay()"
+                  class="px-3.5 py-2 rounded-xl bg-navy-800 hover:bg-navy-700 border border-white/15 text-xs sm:text-sm font-semibold transition"
+                >
+                  Novo Dia
+                </button>
+              </div>
+            </div>
 
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-          closeFocusModal();
-          confirmModal.classList.add('hidden');
-          confirmModal.classList.remove('flex');
-        }
-      });
+            <div>
+              <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                Painel Diário TDAH — Descarga Mental & Foco
+              </h1>
+            </div>
 
-      // Inicialização
-      renderDate();
-      loadState();
-      setupDropZones();
-      renderAll();
-    })();
+            <div class="pt-2 border-t border-white/10 flex flex-wrap items-center gap-2">
+              <span class="text-xs text-navy-100 mr-1">Comandos rápidos (clique p/ copiar e colar no chat único):</span>
+              ${COMMANDS.map(cmd => `
+                <button
+                  type="button"
+                  onclick="window.__copyCmd('${escapeAttr(cmd.text)}')"
+                  class="px-3 py-1.5 rounded-lg bg-navy-800 hover:bg-navy-700 border border-white/15 font-mono text-xs text-amber-300 font-semibold transition"
+                >
+                  ${escapeHtml(cmd.label)}
+                </button>
+              `).join('')}
+            </div>
+          </header>
+
+          <div class="bg-white rounded-2xl border-2 border-navy-900 p-4 sm:p-5 shadow-sm space-y-3">
+            <div class="flex flex-col sm:flex-row gap-3">
+              <input
+                id="captureInput"
+                type="text"
+                value="${escapeAttr(state.inputText || '')}"
+                oninput="state.inputText = this.value"
+                onkeydown="if(event.key==='Enter'){window.__addTask();}"
+                placeholder="Surgiu uma tarefa ou ideia? Digite aqui (ou use lote:, cobrar:, estacionar:, top:) e aperte ENTER"
+                class="flex-1 px-4 py-3 rounded-xl border border-slate-300 text-sm sm:text-base focus:outline-none focus:border-navy-900"
+              />
+              <div class="flex flex-wrap sm:flex-nowrap gap-2">
+                <button
+                  type="button"
+                  onclick="window.__addTask()"
+                  class="flex-1 sm:flex-initial px-5 py-3 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-bold whitespace-nowrap transition"
+                >
+                  + Descarregar (Enter)
+                </button>
+                <button
+                  type="button"
+                  onclick="window.__autoTriage()"
+                  class="flex-1 sm:flex-initial px-4 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold whitespace-nowrap transition"
+                >
+                  ⚡ Auto-Triar
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+              <p>
+                <strong>Prefixos:</strong> <code class="font-mono bg-slate-100 px-1.5 py-0.5 rounded">lote:</code>
+                <code class="font-mono bg-slate-100 px-1.5 py-0.5 rounded">cobrar:</code>
+                <code class="font-mono bg-slate-100 px-1.5 py-0.5 rounded">estacionar:</code>
+                <code class="font-mono bg-slate-100 px-1.5 py-0.5 rounded">top:</code>
+                • <strong>Auto-Triar</strong> classifica itens soltos por palavras-chave e você ajusta o que precisar.
+              </p>
+              <span class="font-mono text-[11px] text-slate-400">Salvamento local automático ativo</span>
+            </div>
+
+            ${
+              state.lastAutoTriagemSummary
+                ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-3 text-xs text-slate-800">
+                    <span>${escapeHtml(state.lastAutoTriagemSummary)}</span>
+                    <button
+                      type="button"
+                      onclick="state.lastAutoTriagemSummary=''; saveState(); render();"
+                      class="text-slate-500 hover:text-slate-800 font-bold"
+                    >✕</button>
+                  </div>`
+                : ''
+            }
+          </div>
+
+          ${renderFocusTableSection()}
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div class="lg:col-span-5">
+              ${renderBucket('inbox')}
+            </div>
+            <div class="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${renderBucket('top3')}
+              ${renderBucket('lote')}
+              ${renderBucket('cobrar')}
+              ${renderBucket('estacionar')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function render() {
+      const root = document.getElementById('app');
+      if (!root) return;
+
+      const toastHtml = state.toastMessage
+        ? `<div class="fixed bottom-5 right-5 z-50 bg-navy-950 text-white text-xs sm:text-sm font-semibold px-4 py-3 rounded-xl shadow-lg border border-white/15">
+            ${escapeHtml(state.toastMessage)}
+          </div>`
+        : '';
+
+      root.innerHTML = (state.focusMode ? renderFocusView() : renderBoardView()) + toastHtml;
+    }
+
+    window.__addTask = addTaskFromInput;
+    window.__autoTriage = runAutoTriage;
+    window.__moveTask = moveTask;
+    window.__returnFromFocus = returnTaskFromFocus;
+    window.__completeTask = completeTask;
+    window.__deleteTask = deleteTask;
+    window.__startFocus = startFocusOnTask;
+    window.__addMicroStep = addMicroStep;
+    window.__toggleMicroStep = toggleMicroStep;
+    window.__deleteMicroStep = deleteMicroStep;
+    window.__toggleTimer = toggleTimer;
+    window.__resetTimer = resetTimer;
+    window.__toggleFocusMode = (val) => {
+      state.focusMode = Boolean(val);
+      if (state.focusMode && !state.activeTaskId) {
+        const firstFocus = state.tasks.find(t => t.bucket === 'focus');
+        const first = firstFocus || state.tasks.find(t => t.bucket === 'top3') || state.tasks[0];
+        if (first) state.activeTaskId = first.id;
+      }
+      saveState();
+      render();
+    };
+    window.__exportGemini = exportForGemini;
+    window.__downloadHtml = downloadSelfHtml;
+    window.__newDay = startNewDay;
+    window.__copyCmd = (txt) => copyTextToClipboard(txt, `Comando copiado: ${txt}`);
+    window.__onDragStart = (id) => { state.draggedTaskId = id; };
+    window.__onDrop = (bucketKey) => {
+      if (state.draggedTaskId) {
+        moveTask(state.draggedTaskId, bucketKey);
+        state.draggedTaskId = null;
+      }
+    };
+
+    render();
   </script>
 </body>
 </html>
