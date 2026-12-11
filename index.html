@@ -35,7 +35,7 @@
   <div id="app" class="max-w-7xl mx-auto px-4 py-5 sm:px-6 lg:px-8"></div>
 
   <script>
-    const STORAGE_KEY = 'painel_tdah_colizzi_v3';
+    const STORAGE_KEY = 'painel_tdah_colizzi_v4';
     const MAX_TOP_TASKS = 6;
 
     const PREFIX_RULES = [
@@ -68,8 +68,8 @@
         borderClass: 'border-slate-300',
       },
       focus: {
-        title: 'TABELA FOCO (SUBETAPAS ATIVAS)',
-        subtitle: 'Tarefas movidas para foco — desmembre passo a passo aqui',
+        title: 'TABELA FOCO (ÁRVORE DE ETAPAS & SUBETAPAS)',
+        subtitle: 'Use → e ← para recuar em árvore (Etapa > Subetapa) e executar passo a passo',
         badgeClass: 'bg-amber-400 text-slate-950 font-bold',
         borderClass: 'border-amber-500',
       },
@@ -120,6 +120,7 @@
         activeTaskId: null,
         microSteps: {},
         newMicroStepByTask: {},
+        newMicroStepLevelByTask: {},
         newMicroStep: '',
         timerSeconds: 25 * 60,
         timerRunning: false,
@@ -129,16 +130,35 @@
       };
     }
 
+    function normalizeMicroStepsMap(rawMap) {
+      const out = {};
+      if (!rawMap || typeof rawMap !== 'object') return out;
+      for (const [taskId, list] of Object.entries(rawMap)) {
+        if (!Array.isArray(list)) continue;
+        out[taskId] = list.map(item => ({
+          id: item.id || ('ms_' + Math.random().toString(36).slice(2, 7)),
+          text: item.text || '',
+          done: Boolean(item.done),
+          level: item.level === 1 ? 1 : 0,
+        }));
+      }
+      return out;
+    }
+
     function loadState() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('painel_tdah_colizzi_v2');
+        const raw =
+          localStorage.getItem(STORAGE_KEY) ||
+          localStorage.getItem('painel_tdah_colizzi_v3') ||
+          localStorage.getItem('painel_tdah_colizzi_v2');
         if (!raw) return defaultState();
         const parsed = JSON.parse(raw);
         return {
           ...defaultState(),
           ...parsed,
-          microSteps: parsed.microSteps || {},
+          microSteps: normalizeMicroStepsMap(parsed.microSteps),
           newMicroStepByTask: parsed.newMicroStepByTask || {},
+          newMicroStepLevelByTask: parsed.newMicroStepLevelByTask || {},
           timerRunning: false,
           toastMessage: '',
           draggedTaskId: null,
@@ -161,6 +181,7 @@
           activeTaskId: state.activeTaskId,
           microSteps: state.microSteps,
           newMicroStepByTask: state.newMicroStepByTask,
+          newMicroStepLevelByTask: state.newMicroStepLevelByTask,
           timerSeconds: state.timerSeconds,
           lastAutoTriagemSummary: state.lastAutoTriagemSummary,
         };
@@ -323,6 +344,7 @@
       }
       saveState();
       render();
+      showToast('Devolvida com todas as etapas e subetapas salvas!');
     }
 
     function completeTask(taskId) {
@@ -332,6 +354,7 @@
       state.completedCount += 1;
       delete state.microSteps[taskId];
       delete state.newMicroStepByTask[taskId];
+      delete state.newMicroStepLevelByTask[taskId];
       if (state.activeTaskId === taskId) {
         const nextFocus = state.tasks.find(t => t.bucket === 'focus');
         const nextTop = state.tasks.find(t => t.bucket === 'top3') || state.tasks[0] || null;
@@ -346,6 +369,7 @@
       state.tasks = state.tasks.filter(t => t.id !== taskId);
       delete state.microSteps[taskId];
       delete state.newMicroStepByTask[taskId];
+      delete state.newMicroStepLevelByTask[taskId];
       if (state.activeTaskId === taskId) {
         state.activeTaskId = null;
       }
@@ -365,26 +389,40 @@
 
       if (!state.microSteps[taskId] || state.microSteps[taskId].length === 0) {
         state.microSteps[taskId] = [
-          { id: 'ms_1', text: 'Abrir o material / arquivo / aba necessária (2 min)', done: false },
-          { id: 'ms_2', text: 'Executar o primeiro bloco concreto sem alternar de janela', done: false },
+          { id: 'ms_1', text: 'Etapa 1 — Abrir pasta/material base', done: false, level: 0 },
+          { id: 'ms_2', text: 'Subetapa 1.1 — Executar primeiro bloco concreto', done: false, level: 1 },
         ];
       }
       saveState();
       render();
-      showToast('Movida para a Tabela Foco! Desmembre as subetapas abaixo.');
+      showToast('Movida para a Tabela Foco! Use → e ← para montar a árvore.');
     }
 
-    function addMicroStep(taskId, fromInlineBox = false) {
-      const txt = fromInlineBox
-        ? (state.newMicroStepByTask[taskId] || '').trim()
-        : (state.newMicroStep || '').trim();
-      if (!txt || !taskId) return;
+    function addMicroStep(taskId, fromInlineBox = false, forcedLevel = null) {
+      const rawTxt = fromInlineBox
+        ? (state.newMicroStepByTask[taskId] || '')
+        : (state.newMicroStep || '');
+      const trimmed = rawTxt.trim();
+      if (!trimmed || !taskId) return;
+
+      let level = forcedLevel !== null
+        ? forcedLevel
+        : (fromInlineBox ? (state.newMicroStepLevelByTask[taskId] || 0) : 0);
+
+      let cleanText = trimmed;
+      if (trimmed.startsWith('>') || trimmed.startsWith('-')) {
+        level = 1;
+        cleanText = trimmed.slice(1).trim();
+      }
+
       if (!state.microSteps[taskId]) state.microSteps[taskId] = [];
       state.microSteps[taskId].push({
         id: 'ms_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
-        text: txt,
+        text: cleanText || trimmed,
         done: false,
+        level: level === 1 ? 1 : 0,
       });
+
       if (fromInlineBox) {
         state.newMicroStepByTask[taskId] = '';
       } else {
@@ -396,12 +434,43 @@
 
     function toggleMicroStep(taskId, stepId) {
       const list = state.microSteps[taskId] || [];
-      const item = list.find(s => s.id === stepId);
-      if (item) {
-        item.done = !item.done;
-        saveState();
-        render();
+      const idx = list.findIndex(s => s.id === stepId);
+      if (idx === -1) return;
+      const item = list[idx];
+      const nextDone = !item.done;
+      item.done = nextDone;
+
+      if (item.level === 0) {
+        for (let i = idx + 1; i < list.length; i++) {
+          if (list[i].level === 0) break;
+          list[i].done = nextDone;
+        }
       }
+      saveState();
+      render();
+    }
+
+    function indentMicroStep(taskId, stepId, delta) {
+      const list = state.microSteps[taskId] || [];
+      const item = list.find(s => s.id === stepId);
+      if (!item) return;
+      const nextLevel = Math.max(0, Math.min(1, (item.level || 0) + delta));
+      item.level = nextLevel;
+      saveState();
+      render();
+    }
+
+    function moveMicroStepOrder(taskId, stepId, direction) {
+      const list = state.microSteps[taskId] || [];
+      const idx = list.findIndex(s => s.id === stepId);
+      if (idx === -1) return;
+      const targetIdx = idx + direction;
+      if (targetIdx < 0 || targetIdx >= list.length) return;
+      const temp = list[idx];
+      list[idx] = list[targetIdx];
+      list[targetIdx] = temp;
+      saveState();
+      render();
     }
 
     function deleteMicroStep(taskId, stepId) {
@@ -409,6 +478,22 @@
       state.microSteps[taskId] = state.microSteps[taskId].filter(s => s.id !== stepId);
       saveState();
       render();
+    }
+
+    function computeTreeLabels(steps) {
+      let mainCounter = 0;
+      let subCounter = 0;
+      return steps.map((st, idx) => {
+        const isSub = st.level === 1 && idx > 0;
+        if (!isSub) {
+          mainCounter += 1;
+          subCounter = 0;
+          return { code: `${mainCounter}.`, isSub: false };
+        } else {
+          subCounter += 1;
+          return { code: `${mainCounter}.${subCounter}`, isSub: true };
+        }
+      });
     }
 
     function toggleTimer() {
@@ -453,8 +538,12 @@
       const fmtFocusList = (arr) => arr.length
         ? arr.map(t => {
             const steps = state.microSteps[t.id] || [];
+            const labels = computeTreeLabels(steps);
             const stepsStr = steps.length
-              ? '\n' + steps.map(s => `    [${s.done ? 'x' : ' '}] ${s.text}`).join('\n')
+              ? '\n' + steps.map((s, i) => {
+                  const prefix = labels[i].isSub ? '      └── ' : '    ├── ';
+                  return `${prefix}[${s.done ? 'x' : ' '}] ${labels[i].code} ${s.text}`;
+                }).join('\n')
               : '';
             return `- ${t.text}${stepsStr}`;
           }).join('\n')
@@ -465,7 +554,7 @@
         `Faz minha triagem diária (${state.dateLabel})`,
         `Concluídas hoje: ${state.completedCount}`,
         '',
-        'TABELA FOCO (SUBETAPAS):',
+        'TABELA FOCO (ÁRVORE DE ETAPAS):',
         fmtFocusList(byBucket('focus')),
         '',
         `TOP DO DIA (ATÉ ${MAX_TOP_TASKS}):`,
@@ -533,6 +622,7 @@
       state.activeTaskId = null;
       state.microSteps = {};
       state.newMicroStepByTask = {};
+      state.newMicroStepLevelByTask = {};
       state.lastAutoTriagemSummary = '';
       resetTimer();
       saveState();
@@ -569,15 +659,17 @@
                     <thead>
                       <tr class="border-b border-slate-200 text-[11px] font-mono uppercase text-slate-500">
                         <th class="py-2 pr-3 w-1/3">Atividade em Foco</th>
-                        <th class="py-2 px-3">Subetapas / Passo a Passo</th>
+                        <th class="py-2 px-3">Árvore de Etapas & Subetapas (← Etapa | → Subetapa)</th>
                         <th class="py-2 pl-3 text-right whitespace-nowrap">Ações</th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 align-top">
                       ${focusTasks.map(task => {
                         const steps = state.microSteps[task.id] || [];
+                        const treeLabels = computeTreeLabels(steps);
                         const doneCount = steps.filter(s => s.done).length;
                         const inlineVal = state.newMicroStepByTask[task.id] || '';
+                        const targetLevel = state.newMicroStepLevelByTask[task.id] || 0;
                         const isSelected = state.activeTaskId === task.id;
 
                         return `
@@ -600,7 +692,7 @@
                                   <p class="text-sm font-bold text-slate-900 leading-snug">${escapeHtml(task.text)}</p>
                                   <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
                                     <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-navy-50 text-navy-900 font-semibold">
-                                      Subetapas: ${doneCount}/${steps.length}
+                                      Progresso: ${doneCount}/${steps.length}
                                     </span>
                                     <button
                                       type="button"
@@ -616,42 +708,89 @@
 
                             <td class="py-3.5 px-3">
                               <div class="space-y-1.5">
-                                ${steps.map((st, idx) => `
-                                  <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
-                                    <label class="flex items-center gap-2 text-xs sm:text-sm cursor-pointer flex-1 min-w-0">
-                                      <input
-                                        type="checkbox"
-                                        ${st.done ? 'checked' : ''}
-                                        onchange="window.__toggleMicroStep('${task.id}', '${st.id}')"
-                                        class="w-4 h-4 accent-navy-900 shrink-0"
-                                      />
-                                      <span class="font-mono text-[11px] text-slate-400 shrink-0">${idx + 1}.</span>
-                                      <span class="${st.done ? 'line-through text-slate-400' : 'text-slate-800 font-medium'} break-words">${escapeHtml(st.text)}</span>
-                                    </label>
-                                    <button
-                                      type="button"
-                                      onclick="window.__deleteMicroStep('${task.id}', '${st.id}')"
-                                      title="Remover subetapa"
-                                      class="text-slate-400 hover:text-rose-600 text-xs px-1"
-                                    >✕</button>
-                                  </div>
-                                `).join('')}
+                                ${steps.map((st, idx) => {
+                                  const info = treeLabels[idx];
+                                  return `
+                                    <div class="${info.isSub ? 'ml-6 pl-3 border-l-2 border-amber-400' : ''}">
+                                      <div class="flex items-center justify-between gap-2 ${info.isSub ? 'bg-slate-50/90 border-slate-200' : 'bg-white border-navy-200'} border rounded-lg px-2.5 py-1.5">
+                                        <label class="flex items-center gap-2 text-xs sm:text-sm cursor-pointer flex-1 min-w-0">
+                                          <input
+                                            type="checkbox"
+                                            ${st.done ? 'checked' : ''}
+                                            onchange="window.__toggleMicroStep('${task.id}', '${st.id}')"
+                                            class="w-4 h-4 accent-navy-900 shrink-0"
+                                          />
+                                          ${info.isSub ? '<span class="font-mono text-xs text-amber-700 shrink-0">└─</span>' : ''}
+                                          <span class="font-mono text-[11px] ${info.isSub ? 'text-slate-500' : 'text-navy-900 font-bold'} shrink-0">${info.code}</span>
+                                          <span class="${st.done ? 'line-through text-slate-400' : (info.isSub ? 'text-slate-700' : 'text-slate-900 font-semibold')} break-words">${escapeHtml(st.text)}</span>
+                                        </label>
+                                        <div class="flex items-center gap-1 shrink-0">
+                                          <button
+                                            type="button"
+                                            onclick="window.__indentStep('${task.id}', '${st.id}', -1)"
+                                            title="Promover para Etapa principal (←)"
+                                            class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-navy-900 hover:text-white text-[11px] font-mono text-slate-600 transition"
+                                          >←</button>
+                                          <button
+                                            type="button"
+                                            onclick="window.__indentStep('${task.id}', '${st.id}', 1)"
+                                            title="Recuar como Subetapa (→)"
+                                            class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-amber-400 hover:text-slate-950 text-[11px] font-mono text-slate-600 transition"
+                                          >→</button>
+                                          <button
+                                            type="button"
+                                            onclick="window.__moveStepOrder('${task.id}', '${st.id}', -1)"
+                                            title="Subir"
+                                            class="px-1 py-0.5 rounded hover:bg-slate-200 text-[10px] text-slate-500"
+                                          >↑</button>
+                                          <button
+                                            type="button"
+                                            onclick="window.__moveStepOrder('${task.id}', '${st.id}', 1)"
+                                            title="Descer"
+                                            class="px-1 py-0.5 rounded hover:bg-slate-200 text-[10px] text-slate-500"
+                                          >↓</button>
+                                          <button
+                                            type="button"
+                                            onclick="window.__deleteMicroStep('${task.id}', '${st.id}')"
+                                            title="Remover linha"
+                                            class="text-slate-400 hover:text-rose-600 text-xs px-1"
+                                          >✕</button>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  `;
+                                }).join('')}
 
-                                <div class="flex gap-1.5 pt-1">
+                                <div class="flex flex-wrap sm:flex-nowrap gap-1.5 pt-1.5">
+                                  <button
+                                    type="button"
+                                    onclick="state.newMicroStepLevelByTask['${task.id}'] = ${targetLevel === 1 ? 0 : 1}; saveState(); render();"
+                                    title="Alternar nível antes de adicionar"
+                                    class="px-2.5 py-1.5 rounded-lg border text-[11px] font-mono font-bold whitespace-nowrap transition ${targetLevel === 1 ? 'bg-amber-100 border-amber-400 text-amber-950' : 'bg-slate-100 border-slate-300 text-slate-700'}"
+                                  >
+                                    ${targetLevel === 1 ? '└─ Subetapa' : '├─ Etapa'}
+                                  </button>
                                   <input
                                     type="text"
                                     value="${escapeAttr(inlineVal)}"
                                     oninput="state.newMicroStepByTask['${task.id}'] = this.value; saveState();"
                                     onkeydown="if(event.key==='Enter'){window.__addMicroStep('${task.id}', true);}"
-                                    placeholder="Nova subetapa / passo (Enter)..."
+                                    placeholder="${targetLevel === 1 ? 'Nova subetapa recuada (ou digite > na frente)...' : 'Nova etapa (ou comece com > para subetapa)...'}"
                                     class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-navy-900 bg-white"
                                   />
                                   <button
                                     type="button"
-                                    onclick="window.__addMicroStep('${task.id}', true)"
-                                    class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold whitespace-nowrap transition"
+                                    onclick="window.__addMicroStep('${task.id}', true, 0)"
+                                    class="px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold whitespace-nowrap transition"
                                   >
-                                    + Subetapa
+                                    + Etapa
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onclick="window.__addMicroStep('${task.id}', true, 1)"
+                                    class="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold whitespace-nowrap transition"
+                                  >
+                                    + Sub
                                   </button>
                                 </div>
                               </div>
@@ -684,7 +823,7 @@
               `
               : `
                 <div class="rounded-xl border border-dashed border-amber-300 bg-amber-50/40 py-5 px-4 text-center text-xs text-slate-600">
-                  Clique em <strong>Focar</strong> em qualquer tarefa abaixo (ou arraste para cá) para mover para a <strong>Tabela Foco</strong> e desmembrar as subetapas passo a passo.
+                  Clique em <strong>Focar</strong> em qualquer tarefa abaixo (ou arraste para cá) para abrir a árvore de etapas e subetapas aqui.
                 </div>
               `
           }
@@ -722,7 +861,7 @@
               <p class="text-sm font-medium text-slate-900 break-words leading-snug">${escapeHtml(task.text)}</p>
               <div class="mt-1 flex flex-wrap items-center gap-1.5">
                 ${task.manualOverride ? '<span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">ajustado / prefixo</span>' : ''}
-                ${steps.length > 0 ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">Subetapas: ${doneSteps}/${steps.length}</span>` : ''}
+                ${steps.length > 0 ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">Árvore: ${doneSteps}/${steps.length}</span>` : ''}
               </div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
@@ -804,6 +943,7 @@
       }
 
       const steps = activeTask ? (state.microSteps[activeTask.id] || []) : [];
+      const treeLabels = computeTreeLabels(steps);
 
       return `
         <div class="max-w-3xl mx-auto space-y-5">
@@ -877,18 +1017,31 @@
                     </div>
 
                     <div class="space-y-2">
-                      <p class="text-xs font-mono uppercase text-slate-500">Subetapas / Micropassos</p>
-                      ${steps.map(st => `
-                        <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            ${st.done ? 'checked' : ''}
-                            onchange="window.__toggleMicroStep('${activeTask.id}', '${st.id}')"
-                            class="w-4 h-4 accent-navy-900"
-                          />
-                          <span class="text-sm ${st.done ? 'line-through text-slate-400' : 'text-slate-800 font-medium'}">${escapeHtml(st.text)}</span>
-                        </label>
-                      `).join('')}
+                      <p class="text-xs font-mono uppercase text-slate-500">Árvore de Etapas & Subetapas</p>
+                      ${steps.map((st, idx) => {
+                        const info = treeLabels[idx];
+                        return `
+                          <div class="${info.isSub ? 'ml-6 pl-3 border-l-2 border-amber-400' : ''}">
+                            <div class="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 hover:bg-slate-50">
+                              <label class="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  ${st.done ? 'checked' : ''}
+                                  onchange="window.__toggleMicroStep('${activeTask.id}', '${st.id}')"
+                                  class="w-4 h-4 accent-navy-900"
+                                />
+                                ${info.isSub ? '<span class="font-mono text-xs text-amber-700">└─</span>' : ''}
+                                <span class="font-mono text-xs text-slate-500">${info.code}</span>
+                                <span class="text-sm ${st.done ? 'line-through text-slate-400' : 'text-slate-800 font-medium'}">${escapeHtml(st.text)}</span>
+                              </label>
+                              <div class="flex items-center gap-1">
+                                <button type="button" onclick="window.__indentStep('${activeTask.id}', '${st.id}', -1)" class="px-1.5 py-0.5 rounded bg-slate-100 text-xs font-mono">←</button>
+                                <button type="button" onclick="window.__indentStep('${activeTask.id}', '${st.id}', 1)" class="px-1.5 py-0.5 rounded bg-slate-100 text-xs font-mono">→</button>
+                              </div>
+                            </div>
+                          </div>
+                        `;
+                      }).join('')}
                     </div>
 
                     <div class="flex gap-2">
@@ -897,16 +1050,23 @@
                         type="text"
                         value="${escapeAttr(state.newMicroStep || '')}"
                         oninput="state.newMicroStep = this.value"
-                        onkeydown="if(event.key==='Enter'){window.__addMicroStep('${activeTask.id}');}"
-                        placeholder="Adicionar próxima subetapa..."
+                        onkeydown="if(event.key==='Enter'){window.__addMicroStep('${activeTask.id}', false, 0);}"
+                        placeholder="Nova etapa (ou comece com > para subetapa)..."
                         class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-navy-900"
                       />
                       <button
                         type="button"
-                        onclick="window.__addMicroStep('${activeTask.id}')"
-                        class="px-4 py-2.5 rounded-xl bg-navy-900 text-white text-sm font-semibold hover:bg-navy-800 transition"
+                        onclick="window.__addMicroStep('${activeTask.id}', false, 0)"
+                        class="px-3.5 py-2.5 rounded-xl bg-navy-900 text-white text-sm font-semibold hover:bg-navy-800 transition"
                       >
-                        + Passo
+                        + Etapa
+                      </button>
+                      <button
+                        type="button"
+                        onclick="window.__addMicroStep('${activeTask.id}', false, 1)"
+                        class="px-3.5 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-sm font-bold hover:bg-amber-300 transition"
+                      >
+                        + Sub
                       </button>
                     </div>
 
@@ -1122,6 +1282,8 @@
     window.__startFocus = startFocusOnTask;
     window.__addMicroStep = addMicroStep;
     window.__toggleMicroStep = toggleMicroStep;
+    window.__indentStep = indentMicroStep;
+    window.__moveStepOrder = moveMicroStepOrder;
     window.__deleteMicroStep = deleteMicroStep;
     window.__toggleTimer = toggleTimer;
     window.__resetTimer = resetTimer;
